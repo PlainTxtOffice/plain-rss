@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from http import HTTPStatus
 from http.client import HTTPException
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -51,7 +51,9 @@ class FeedFetchError(Exception):
 class _SecureRedirects(HTTPRedirectHandler):
     """Refuse a redirect that leaves HTTPS before any request is sent to it."""
 
-    def redirect_request(  # noqa: PLR0913 - signature set by urllib
+    # urllib sets the signature; an override is exempt from argument counts.
+    @override
+    def redirect_request(
         self,
         req: Request,
         fp: IO[bytes],
