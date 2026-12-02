@@ -19,13 +19,9 @@ concurrency:
 
 jobs:
   checks:
-    name: Windows / Python ${{ matrix.python-version }}
+    name: Windows
     runs-on: windows-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.14"]
     defaults:
       run:
         shell: pwsh
@@ -42,7 +38,8 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: ${{ matrix.python-version }}
+          # The version comes from requires-python; do not name one here.
+          python-version-file: platform/windows/pyproject.toml
 
       - name: Create virtual environment
         run: python -m venv .venv

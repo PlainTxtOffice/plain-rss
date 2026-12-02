@@ -23,6 +23,8 @@ struct ContentView: View {
     @AppStorage("articleRetention") private var retention = 200
     @AppStorage("articleOrder") private var articleOrder = ArticleOrder.newest.rawValue
     @AppStorage("feedOrder") private var feedOrder = FeedOrder.title.rawValue
+    @AppStorage("collapsedFolders") private var collapsedFolders = ""
+    private var collapsed: CollapsedFolders { CollapsedFolders(stored: collapsedFolders) }
     @State private var showingSettings = false
     @State private var showingFolders = false
     @State private var feedToDelete: Feed?
@@ -112,12 +114,18 @@ struct ContentView: View {
                     Label("Starred", systemImage: "star.fill")
                         .tag(FeedFilter.starred)
 
-                    Label("Unfiled", systemImage: "tray").tag(FeedFilter.unfiled)
-                    ForEach(sortedFeeds.filter(isUnfiled)) { feed in feedRow(feed) }
+                    let unfiled = sortedFeeds.filter(isUnfiled)
+                    folderRow("Unfiled", systemImage: "tray", id: CollapsedFolders.unfiled, feeds: unfiled)
+                        .tag(FeedFilter.unfiled)
+                    if !collapsed.contains(CollapsedFolders.unfiled) {
+                        ForEach(unfiled) { feed in feedRow(feed) }
+                    }
                     ForEach(folders) { folder in
-                        Label(folder.name, systemImage: "folder").tag(FeedFilter.folder(folder.id))
-                        ForEach(sortedFeeds.filter { $0.folderID == folder.id }) { feed in
-                            feedRow(feed).padding(.leading, 16)
+                        let members = sortedFeeds.filter { $0.folderID == folder.id }
+                        folderRow(folder.name, systemImage: "folder", id: folder.id, feeds: members)
+                            .tag(FeedFilter.folder(folder.id))
+                        if !collapsed.contains(folder.id) {
+                            ForEach(members) { feed in feedRow(feed).padding(.leading, 16) }
                         }
                     }
 
@@ -604,6 +612,10 @@ struct ContentView: View {
         } else {
             feed = Feed(url: url.absoluteString, title: fetched.parsed.title)
             modelContext.insert(feed)
+            // A new feed is unfiled; open that group so the feed just added is visible.
+            var folded = collapsed
+            folded.expand(CollapsedFolders.unfiled)
+            collapsedFolders = folded.stored
         }
         feed.lastFetchedAt = Date()
         feed.etag = fetched.etag
@@ -649,6 +661,44 @@ struct ContentView: View {
             return "iOS blocks insecure http:// connections. Use the https:// version of the feed URL."
         }
         return error.localizedDescription
+    }
+
+    /// A folder's row: its name, the unread total of its feeds, and a button that hides or shows them.
+    private func folderRow(_ name: String, systemImage: String, id: String, feeds members: [Feed]) -> some View {
+        let isCollapsed = collapsed.contains(id)
+        let unread = members.reduce(0) { $0 + (unreadCounts[$1.persistentModelID] ?? 0) }
+        return HStack {
+            Label(name, systemImage: systemImage)
+            Spacer()
+            if unread > 0 {
+                Text("\(unread)").font(.caption).foregroundStyle(.secondary)
+            }
+            if !members.isEmpty {
+                // Borderless, so tapping it folds the folder without selecting the row.
+                Button {
+                    toggleFolder(id, members: members)
+                } label: {
+                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(isCollapsed ? "Expand \(name)" : "Collapse \(name)")
+                .accessibilityIdentifier("toggle-folder-\(name)")
+            }
+        }
+    }
+
+    private func toggleFolder(_ id: String, members: [Feed]) {
+        var folded = collapsed
+        folded.toggle(id)
+        collapsedFolders = folded.stored
+        // On iPad the selection stays on screen: a selected feed that is now hidden hands it to its folder.
+        guard folded.contains(id), horizontalSizeClass == .regular,
+              case .feed(let url) = feedFilter, members.contains(where: { $0.url == url }) else { return }
+        feedFilter = id == CollapsedFolders.unfiled ? .unfiled : .folder(id)
     }
 
     private func feedRow(_ feed: Feed) -> some View {

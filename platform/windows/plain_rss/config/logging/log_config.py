@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from plain_rss.config.path_handler import LOGS_DIR
+from plain_rss.config.path_handler import LOGS_DIR, ROOT_DIR, STORAGE_MODE
 
 MAX_LOG_BYTES = 1_000_000
 LOG_BACKUP_COUNT = 3
@@ -127,3 +127,8 @@ def configure_logging(project_name: str | None = None) -> None:
         },
     }
     logging.config.dictConfig(config)
+    if STORAGE_MODE == "portable-fallback":
+        logging.getLogger(__name__).warning(
+            "Folder beside the executable is read-only; storing data in %s",
+            ROOT_DIR,
+        )

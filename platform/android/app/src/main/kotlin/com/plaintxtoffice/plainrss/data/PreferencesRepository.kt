@@ -36,6 +36,8 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
     val feedOrder = FeedOrder.fromStoredValue(prefs.getString(KEY_FEED_ORDER, null))
     val dateDisplay = DateDisplay.fromStoredValue(prefs.getString(KEY_DATE_DISPLAY, null))
     val lastAutoRefreshMillis = prefs.getLong(KEY_LAST_AUTO_REFRESH, 0L)
+    // Copied, because the set SharedPreferences returns must not be changed or kept.
+    val collapsedFolders = prefs.getStringSet(KEY_COLLAPSED_FOLDERS, null)?.toSet() ?: emptySet()
 
     return ReaderPreferences(
       articleRetention = validRetention,
@@ -44,6 +46,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
       feedOrder = feedOrder,
       dateDisplay = dateDisplay,
       lastAutoRefreshMillis = lastAutoRefreshMillis,
+      collapsedFolders = collapsedFolders,
     )
   }
 
@@ -56,6 +59,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
               .putString(KEY_FEED_ORDER, preferences.feedOrder.name)
               .putString(KEY_DATE_DISPLAY, preferences.dateDisplay.name)
               .putLong(KEY_LAST_AUTO_REFRESH, preferences.lastAutoRefreshMillis)
+              .putStringSet(KEY_COLLAPSED_FOLDERS, preferences.collapsedFolders.toSet())
       }
   }
 
@@ -67,6 +71,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
     private const val KEY_FEED_ORDER = "feedOrder"
     private const val KEY_DATE_DISPLAY = "dateDisplay"
     private const val KEY_LAST_AUTO_REFRESH = "lastAutoRefresh"
+    private const val KEY_COLLAPSED_FOLDERS = "collapsedFolders"
   }
 }
 

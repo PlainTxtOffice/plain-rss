@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from html.parser import HTMLParser
-from urllib.parse import parse_qs, urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 _YOUTUBE = {
     "youtube.com",
@@ -39,13 +39,46 @@ def web_address(value: str, base: str = "") -> str:
     return ""
 
 
+def is_secure(address: str) -> bool:
+    """Return whether the reader may load ``address``, which means HTTPS."""
+    return urlsplit(address).scheme == "https"
+
+
+def secure_address(address: str) -> str:
+    """Return the HTTPS form of a web address, the only form the reader loads.
+
+    - An ``http://`` address keeps its host, path and query; port 80 is dropped.
+    - Any other address is returned unchanged.
+    """
+    parts = urlsplit(address)
+    if parts.scheme != "http":
+        return address
+    return urlunsplit(
+        (
+            "https",
+            parts.netloc.removesuffix(":80"),
+            parts.path,
+            parts.query,
+            parts.fragment,
+        )
+    )
+
+
 def subscription_address(value: str) -> str:
-    """Default bare addresses to HTTPS and resolve YouTube feed IDs."""
+    """Store a subscription as HTTPS and resolve YouTube feed IDs.
+
+    - A bare address gets ``https://`` and an ``http://`` address becomes HTTPS.
+    - The host is lowercased, because its case never matters and two spellings
+      must not become two subscriptions.
+    """
     address = value.strip()
     if "://" not in address:
         address = f"https://{address}"
-    address = web_address(address)
+    address = secure_address(web_address(address))
     parts = urlsplit(address)
+    if parts.netloc != parts.netloc.lower():
+        address = urlunsplit(parts._replace(netloc=parts.netloc.lower()))
+        parts = urlsplit(address)
     if parts.hostname in _YOUTUBE:
         path = parts.path.strip("/").split("/")
         if (

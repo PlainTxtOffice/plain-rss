@@ -5,13 +5,19 @@ from __future__ import annotations
 from dataclasses import replace
 from http import HTTPStatus
 from http.client import HTTPException
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import defusedxml.ElementTree
 from defusedxml.common import DefusedXmlException
 
-from plain_rss.domains.feeds.addresses import FeedDiscovery, web_address
+from plain_rss.domains.feeds.addresses import (
+    FeedDiscovery,
+    is_secure,
+    secure_address,
+    web_address,
+)
 from plain_rss.domains.feeds.models import FeedEntry, ParsedFeed, Subscription
 from plain_rss.domains.feeds.parser import parse_feed
 from plain_rss.domains.feeds.subscriptions import (
@@ -29,13 +35,39 @@ __all__ = [
     "parse_feed",
 ]
 
+if TYPE_CHECKING:
+    from http.client import HTTPMessage
+    from typing import IO
+
 MAX_FEED_BYTES = 10_000_000
 FETCH_TIMEOUT_SECONDS = 15
-USER_AGENT = "Plain RSS/0.2"
+USER_AGENT = "Plain RSS/1.0"
 
 
 class FeedFetchError(Exception):
     """Raise when a feed cannot be downloaded or parsed."""
+
+
+class _SecureRedirects(HTTPRedirectHandler):
+    """Refuse a redirect that leaves HTTPS before any request is sent to it."""
+
+    def redirect_request(  # noqa: PLR0913 - signature set by urllib
+        self,
+        req: Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> Request | None:
+        """Follow only redirects whose destination is an HTTPS address."""
+        if not is_secure(newurl):
+            reason = "The feed redirects to an insecure http:// address."
+            raise HTTPError(newurl, code, reason, headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+urlopen = build_opener(_SecureRedirects()).open
 
 
 def _request_headers(etag: str, modified: str) -> dict[str, str]:
@@ -69,12 +101,12 @@ class FeedFetcher:
         if not is_web_url(url):
             msg = "Feed URLs must use http:// or https:// with a host."
             raise FeedFetchError(msg)
+        # A feed saved with an http address is requested over HTTPS.
+        url = secure_address(url)
         headers = _request_headers(etag, modified)
         try:
             request = Request(url, headers=headers)  # noqa: S310
-            with urlopen(  # noqa: S310
-                request, timeout=FETCH_TIMEOUT_SECONDS
-            ) as response:
+            with urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
                 payload = response.read(MAX_FEED_BYTES + 1)
                 final_url = response.geturl()
                 etag = response.headers.get("ETag", "")

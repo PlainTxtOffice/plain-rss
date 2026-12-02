@@ -19,7 +19,9 @@ type XmlElement = Any
 
 def parse_feed(payload: bytes, base: str = "") -> ParsedFeed:
     """Normalize an RSS 2.0 or Atom XML document into a parsed feed."""
-    root = defusedxml.ElementTree.fromstring(payload)
+    # Blank lines before the XML declaration are a common publishing slip
+    # that the XML parser rejects.
+    root = defusedxml.ElementTree.fromstring(payload.lstrip())
     if _local_name(root.tag) not in {"rss", "feed", "RDF"}:
         msg = "Expected RSS or Atom."
         raise defusedxml.ElementTree.ParseError(msg)

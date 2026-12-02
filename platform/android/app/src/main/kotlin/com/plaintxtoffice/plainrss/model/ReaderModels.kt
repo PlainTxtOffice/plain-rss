@@ -124,8 +124,11 @@ data class ReaderPreferences(
   val feedOrder: FeedOrder = FeedOrder.TITLE,
   val dateDisplay: DateDisplay = DateDisplay.AUTOMATIC,
   val lastAutoRefreshMillis: Long = 0L,
+  /** Folder ids whose feeds are hidden in the feed list; [UNFILED_FOLDER_ID] stands for Unfiled. */
+  val collapsedFolders: Set<String> = emptySet(),
 ) {
   companion object {
+    const val UNFILED_FOLDER_ID = "unfiled"
     const val DEFAULT_RETENTION = 200
     val RETENTION_OPTIONS = listOf(50, 100, 200, 500, 1000)
   }

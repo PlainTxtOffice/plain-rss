@@ -1,4 +1,4 @@
-<!-- last_updated: 2026-11-24 -->
+<!-- last_updated: 2026-12-02 -->
 <!-- Authoring guidance: dev-docs/specs/README_SPEC.instructions.md -->
 <!-- rumdl-disable MD033 MD041 -->
 <p align="center">
@@ -99,7 +99,7 @@ when you open it.
 The iOS app uses its own navigation and controls; its screenshot will be added
 when a capture is available.
 
-### Windows (not released)
+### Windows
 
 <!-- rumdl-disable MD033 -->
 <p align="center">
@@ -114,9 +114,8 @@ when a capture is available.
 | Platform | Download | Notes |
 | --- | --- | --- |
 | Android | [Google Play](https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss) | Requires Android 8.0 or later. |
+| Windows | [GitHub release 1.0.0](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0) | Version 1.0.0, for 64-bit Windows. Installer or portable program. |
 | iOS | [App Store](https://apps.apple.com/app/id6837553488) | Version 1.1.1. Requires iOS 26.4 or later on iPhone or iPad. |
-
-The Windows app has not been released yet.
 
 <!-- Verified from: platform/android/app/build.gradle.kts [applicationId, minSdk]; platform/ios/plain RSS.xcodeproj/project.pbxproj [MARKETING_VERSION, IPHONEOS_DEPLOYMENT_TARGET] -->
 

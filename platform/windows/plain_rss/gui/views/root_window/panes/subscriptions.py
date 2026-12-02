@@ -4,15 +4,142 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtWidgets import QListWidget, QListWidgetItem
+from PySide6.QtCore import (
+    QModelIndex,
+    QPersistentModelIndex,
+    QPointF,
+    QSignalBlocker,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import (
+    QColor,
+    QFontMetrics,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPen,
+)
+from PySide6.QtWidgets import (
+    QListWidget,
+    QListWidgetItem,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from plain_rss.domains.library.reader import Feed
+
+KEY = Qt.ItemDataRole.UserRole
+LABEL = Qt.ItemDataRole.UserRole + 1
+COUNT = Qt.ItemDataRole.UserRole + 2
+KIND = Qt.ItemDataRole.UserRole + 3
+DEPTH = Qt.ItemDataRole.UserRole + 4
+# "open" or "closed" on a folder row; empty on every other row.
+STATE = Qt.ItemDataRole.UserRole + 5
+
+INDENT = 16
+MARK_WIDTH = 20
+ARROW_WIDTH = 14
+# The stylesheet pads and borders each row by about this much on each side.
+EDGE = 11
+COUNT_GAP = 8
+MUTED = QColor("#bdb9b2")
+ACCENT = QColor("#f39a55")
+
+type Row = tuple[str, str, str, int, int, str]
+type Index = QModelIndex | QPersistentModelIndex
+
+
+def _lead(kind: str) -> int:
+    """Return the width a row's marks take before its label."""
+    if kind == "folder":
+        return ARROW_WIDTH + MARK_WIDTH
+    return MARK_WIDTH if kind == "feed" else 0
+
+
+class _RowDelegate(QStyledItemDelegate):
+    """Draw each row's marks, indentation and right-aligned unread count."""
+
+    def initStyleOption(  # noqa: N802 - Qt override
+        self, option: QStyleOptionViewItem, index: Index
+    ) -> None:
+        """Indent nested rows and leave room for the marks and the count."""
+        super().initStyleOption(option, index)
+        kind = index.data(KIND)
+        if kind == "section":
+            return
+        option.rect.adjust(INDENT * (index.data(DEPTH) or 0), 0, 0, 0)  # type: ignore[attr-defined]
+        if kind == "folder":
+            option.font.setBold(True)  # type: ignore[attr-defined]
+        # Measure with the row's own font: a bold folder name is wider.
+        metrics = QFontMetrics(option.font)  # type: ignore[attr-defined]
+        count = index.data(COUNT) or 0
+        reserved = _lead(kind)
+        if count:
+            reserved += metrics.horizontalAdvance(str(count)) + COUNT_GAP
+        room = option.rect.width() - 2 * EDGE - reserved  # type: ignore[attr-defined]
+        space = max(metrics.horizontalAdvance(" "), 1)
+        option.text = " " * -(-_lead(kind) // space) + metrics.elidedText(  # type: ignore[attr-defined]
+            index.data(LABEL) or "", Qt.TextElideMode.ElideRight, max(room, 20)
+        )
+
+    def paint(
+        self, painter: QPainter, option: QStyleOptionViewItem, index: Index
+    ) -> None:
+        """Paint the styled row, then its marks and unread count over it."""
+        super().paint(painter, option, index)
+        kind = index.data(KIND)
+        if kind == "section":
+            return
+        rect = option.rect.adjusted(  # type: ignore[attr-defined]
+            INDENT * (index.data(DEPTH) or 0) + EDGE, 0, -EDGE, 0
+        )
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)  # type: ignore[attr-defined]
+        count = index.data(COUNT) or 0
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        left, middle = rect.left(), rect.center().y()
+        if kind == "folder":
+            pen = QPen(MUTED, 1.6)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            if index.data(STATE) == "closed":
+                points = [(2, -4), (6, 0), (2, 4)]
+            else:
+                points = [(0, -2), (4, 2), (8, -2)]
+            painter.drawPolyline(
+                [QPointF(left + x, middle + y) for x, y in points]
+            )
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(ACCENT if selected else MUTED)
+            icon = left + ARROW_WIDTH
+            painter.drawRoundedRect(icon, middle - 6, 6, 3, 1, 1)
+            painter.drawRoundedRect(icon, middle - 4, 14, 10, 2, 2)
+        elif kind == "feed":
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(ACCENT if count else QColor("#6f6d6a"))
+            painter.drawEllipse(left + 4, middle - 3, 6, 6)
+        if count:
+            painter.setPen(QColor("#ffffff") if selected else MUTED)
+            painter.drawText(
+                rect,
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                str(count),
+            )
+        painter.restore()
 
 
 class SubscriptionListPane(QListWidget):
-    """Navigate reading collections and individual subscriptions."""
+    """Navigate reading collections, folders and their subscriptions."""
+
+    # Emitted with the collapsed folders' scope keys when the user folds or
+    # unfolds one, so the window can remember them.
+    collapsed_changed = Signal(tuple)
 
     def __init__(self) -> None:
         """Create the library navigation list."""
@@ -21,53 +148,234 @@ class SubscriptionListPane(QListWidget):
         self.setObjectName("navigation")
         self.setWordWrap(False)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.setItemDelegate(_RowDelegate(self))
+        self._collapsed: set[str] = set()
+        self._feeds: list[Feed] = []
+        self._folders: list[str] = []
 
-    def _section(self, title: str) -> None:
-        """Insert a noninteractive section label."""
-        row = QListWidgetItem(title.upper())
-        row.setFlags(Qt.ItemFlag.NoItemFlags)
-        font = row.font()
-        font.setPointSize(8)
-        font.setBold(True)
-        row.setFont(font)
-        self.addItem(row)
+    def set_collapsed(self, keys: Iterable[str]) -> None:
+        """Restore which folders were collapsed, before the first render."""
+        self._collapsed = set(keys)
+
+    def collapsed(self) -> tuple[str, ...]:
+        """Return the scope keys of the collapsed folders that still exist."""
+        valid = {f"folder:{name}" for name in self._folders} | {"unfiled"}
+        return tuple(sorted(self._collapsed & valid))
+
+    def _groups(self) -> list[tuple[str, str, list[Feed]]]:
+        """Return each folder's scope key, label and subscriptions."""
+        named = {name.casefold(): name for name in self._folders}
+        filed: dict[str, list[Feed]] = {name: [] for name in self._folders}
+        unfiled: list[Feed] = []
+        for feed in self._feeds:
+            name = named.get((feed.folder or "").casefold())
+            (filed[name] if name else unfiled).append(feed)
+        groups = [(f"folder:{name}", name, filed[name]) for name in filed]
+        groups.append(("unfiled", "Unfiled", unfiled))
+        return groups
+
+    def _rows(self) -> list[Row]:
+        """List every row as kind, key, label, unread count, depth and state.
+
+        - Each folder is followed by its subscriptions, so a subscription is
+          always shown where it is filed. A collapsed folder hides them and
+          keeps its unread total.
+        - Without folders there is nothing to file under, so subscriptions
+          are listed on their own.
+        """
+        feeds = self._feeds
+        rows: list[Row] = [
+            ("section", "", "Library", 0, 0, ""),
+            ("scope", "all", "All articles", 0, 0, ""),
+            ("scope", "unread", "Unread", sum(f.unread for f in feeds), 0, ""),
+            ("scope", "starred", "Starred", 0, 0, ""),
+        ]
+        if not self._folders:
+            rows.append(("section", "", "Subscriptions", 0, 0, ""))
+            rows.extend(
+                ("feed", f.url, f.title, f.unread, 0, "") for f in feeds
+            )
+            return rows
+        rows.append(("section", "", "Folders", 0, 0, ""))
+        for key, label, members in self._groups():
+            unread = sum(f.unread for f in members)
+            closed = key in self._collapsed
+            state = "closed" if closed else "open"
+            rows.append(("folder", key, label, unread, 0, state))
+            if not closed:
+                rows.extend(
+                    ("feed", f.url, f.title, f.unread, 1, "") for f in members
+                )
+        return rows
+
+    def _folder_of(self, scope: str) -> str:
+        """Return the key of the folder a subscription is listed under."""
+        if not self._folders:
+            return ""
+        for key, _, members in self._groups():
+            if any(feed.url == scope for feed in members):
+                return key
+        return ""
 
     def render_scopes(
         self, feeds: list[Feed], folders: list[str], scope: str
     ) -> None:
-        """Rebuild navigation while retaining the user's current scope."""
-        with QSignalBlocker(self):
-            self.clear()
-            self._section("Library")
-            self._row("All articles", "all", scope)
-            self._row("Unread", "unread", scope, sum(f.unread for f in feeds))
-            self._row("Starred", "starred", scope)
-            self._section("Folders")
-            self._row("Unfiled", "unfiled", scope)
-            for folder in folders:
-                self._row(folder, f"folder:{folder}", scope)
-            self._section("Subscriptions")
-            for feed in feeds:
-                self._row(feed.title, feed.url, scope, feed.unread)
-            if self.currentItem() is None:
-                self.setCurrentRow(1)
+        """Show the library's rows while keeping the selection and position.
 
-    def _row(self, label: str, key: str, scope: str, count: int = 0) -> None:
-        """Add a selectable row with a stable scope identifier."""
-        row = QListWidgetItem(f"{label}    {count}" if count else label)
-        row.setData(Qt.ItemDataRole.UserRole, key)
-        row.setData(Qt.ItemDataRole.UserRole + 1, label)
-        row.setToolTip(label)
-        self.addItem(row)
-        if key == scope:
-            self.setCurrentItem(row)
+        - Rows are updated in place when the same rows are still present, so
+          choosing a row never rebuilds the list under the pointer or moves
+          the scroll position.
+        - A collapsed folder is opened when the scope to show is one of its
+          subscriptions, such as a feed that was just added to it.
+        """
+        self._feeds, self._folders = feeds, folders
+        holder = self._folder_of(scope)
+        if holder in self._collapsed:
+            self._collapsed.discard(holder)
+            self.collapsed_changed.emit(self.collapsed())
+        self._show(scope)
+
+    def _show(self, scope: str) -> None:
+        """Bring the list in line with the stored library and fold state."""
+        rows = self._rows()
+        present = [
+            (self.item(i).data(KIND), self.item(i).data(KEY))
+            for i in range(self.count())
+        ]
+        with QSignalBlocker(self):
+            if present == [(kind, key) for kind, key, *_ in rows]:
+                for i, row in enumerate(rows):
+                    self._fill(self.item(i), row)
+            else:
+                position = self.verticalScrollBar().value()
+                self.clear()
+                for row in rows:
+                    item = QListWidgetItem()
+                    self._fill(item, row)
+                    self.addItem(item)
+                self.verticalScrollBar().setValue(position)
+            self._select(scope)
+
+    def _fill(self, item: QListWidgetItem, row: Row) -> None:
+        """Set a row's text, tooltip and the data the delegate draws from."""
+        kind, key, label, count, depth, state = row
+        if kind == "section":
+            item.setText(label.upper())
+            item.setFlags(Qt.ItemFlag.NoItemFlags)
+            font = item.font()
+            font.setPointSize(8)
+            font.setBold(True)
+            item.setFont(font)
+        else:
+            # Screen readers get the details as text; the delegate draws them.
+            text = label
+            if state == "closed":
+                text += ", collapsed"
+            if count:
+                text += f", {count} unread"
+            item.setText(text)
+            item.setToolTip(label)
+        for role, value in (
+            (KEY, key),
+            (LABEL, label),
+            (COUNT, count),
+            (KIND, kind),
+            (DEPTH, depth),
+            (STATE, state),
+        ):
+            if item.data(role) != value:
+                item.setData(role, value)
+
+    def _select(self, scope: str) -> None:
+        """Make the row for a scope current, or All articles when it is gone."""
+        current = self.currentItem()
+        if current is not None and current.data(KEY) == scope:
+            if not current.isSelected():
+                current.setSelected(True)
+            return
+        fallback = None
+        for i in range(self.count()):
+            item = self.item(i)
+            if item.data(KIND) == "section":
+                continue
+            if item.data(KEY) == scope:
+                self.setCurrentItem(item)
+                return
+            if item.data(KEY) == "all":
+                fallback = item
+        if fallback is not None:
+            self.setCurrentItem(fallback)
+
+    def set_folder_collapsed(self, key: str, collapsed: bool) -> None:  # noqa: FBT001
+        """Fold or unfold one folder, keeping the reader's place.
+
+        - A selected subscription that the fold hides hands the selection to
+          its folder, so the article list never shows a hidden row's articles.
+        """
+        if collapsed == (key in self._collapsed):
+            return
+        scope = self.scope()
+        if collapsed:
+            self._collapsed.add(key)
+            if self._folder_of(scope) == key:
+                scope = key
+        else:
+            self._collapsed.discard(key)
+        moved = scope != self.scope()
+        self._show(scope)
+        self.collapsed_changed.emit(self.collapsed())
+        if moved:
+            self.currentItemChanged.emit(self.currentItem(), None)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override
+        """Fold or unfold a folder when its arrow is pressed.
+
+        - The rest of the row selects the folder as before.
+        """
+        item = self.itemAt(event.position().toPoint())
+        if (
+            item is not None
+            and item.data(KIND) == "folder"
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            arrow_end = self.visualItemRect(item).left() + EDGE + ARROW_WIDTH
+            if event.position().x() <= arrow_end + 2:
+                self.set_folder_collapsed(
+                    item.data(KEY), item.data(STATE) == "open"
+                )
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt override
+        """Fold with Left and unfold with Right, as in a file tree.
+
+        - Left on a subscription moves to its folder.
+        """
+        item = self.currentItem()
+        key = event.key()
+        if item is not None and key in {Qt.Key.Key_Left, Qt.Key.Key_Right}:
+            if item.data(KIND) == "folder":
+                self.set_folder_collapsed(
+                    item.data(KEY), key == Qt.Key.Key_Left
+                )
+                return
+            holder = self._folder_of(item.data(KEY))
+            if holder and key == Qt.Key.Key_Left:
+                for i in range(self.count()):
+                    if self.item(i).data(KEY) == holder:
+                        self.setCurrentItem(self.item(i))
+                        break
+                return
+        super().keyPressEvent(event)
 
     def scope(self) -> str:
         """Return the selected scope key."""
         row = self.currentItem()
-        return row.data(Qt.ItemDataRole.UserRole) if row else "all"
+        return row.data(KEY) if row else "all"
 
     def label(self) -> str:
         """Return the selection's title without its unread count."""
         row = self.currentItem()
-        return row.data(Qt.ItemDataRole.UserRole + 1) if row else "All articles"
+        return row.data(LABEL) if row else "All articles"

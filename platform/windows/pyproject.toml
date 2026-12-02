@@ -6,10 +6,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plain-rss"
-version = "0.2.0"
+version = "1.0.0"
 description = "A lightweight Windows desktop RSS subscriber and reader."
 readme = "README.md"
-requires-python = ">=3.14"
+# The one place the Python version is set. The GitHub workflows read it, and
+# the range keeps them on 3.13 instead of the newest release.
+requires-python = ">=3.13,<3.14"
 license = "MIT"
 authors = [{ name = "Tripp", email = "support@plaintxtoffice.com" }]
 license-files = []
@@ -24,6 +26,12 @@ plain-rss = "plain_rss.main:main"
 [tool.plain-rss]
 # Folder under %LOCALAPPDATA% where compiled builds keep data and logs.
 app-data-dir = "plain-rss"
+
+[tool.plain-rss.packaging]
+# Shown in the executable's Properties, the installer and Installed apps.
+title = "Plain RSS"
+company-name = "Plain Text Office LLC"
+copyright = "Copyright © 2026 Plain Text Office LLC"
 
 [tool.setuptools]
 

@@ -57,6 +57,28 @@ nonisolated enum FeedTransport {
     }
 }
 
+/// The folders whose feeds are hidden in the feed list, kept as one string so it fits a preference.
+struct CollapsedFolders: Equatable {
+    /// The key for the group of feeds in no folder. Folder IDs are UUIDs, so it cannot match one.
+    static let unfiled = "unfiled"
+    private(set) var ids: Set<String>
+
+    init(stored: String) {
+        ids = Set(stored.split(separator: "\n", omittingEmptySubsequences: true).map(String.init))
+    }
+
+    /// Sorted, so the same set always stores the same text.
+    var stored: String { ids.sorted().joined(separator: "\n") }
+
+    func contains(_ id: String) -> Bool { ids.contains(id) }
+
+    mutating func toggle(_ id: String) {
+        if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
+    }
+
+    mutating func expand(_ id: String) { ids.remove(id) }
+}
+
 enum ReaderLibrary {
     static func articles(_ articles: [Article], order: ArticleOrder = .newest) -> [Article] {
         articles.sorted { a, b in

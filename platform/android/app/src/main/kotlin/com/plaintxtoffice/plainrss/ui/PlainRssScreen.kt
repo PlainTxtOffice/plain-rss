@@ -24,10 +24,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -90,6 +92,7 @@ import com.plaintxtoffice.plainrss.model.Feed
 import com.plaintxtoffice.plainrss.model.FeedFilter
 import com.plaintxtoffice.plainrss.model.FeedFolder
 import com.plaintxtoffice.plainrss.model.FeedOrder
+import com.plaintxtoffice.plainrss.model.ReaderPreferences
 import com.plaintxtoffice.plainrss.network.ReaderImageFetcher
 import com.plaintxtoffice.plainrss.ui.theme.PlainRssTheme
 import com.plaintxtoffice.plainrss.ui.theme.RssOrangeLight
@@ -117,6 +120,7 @@ fun PlainRssScreen(
   onRefreshAll: () -> Unit,
   onRenameFeed: (url: String, newName: String) -> Unit,
   onMoveFeedToFolder: (url: String, folderId: String?) -> Unit,
+  onToggleFolderCollapsed: (folderId: String) -> Unit,
   onRemoveFeed: (url: String) -> Unit,
   onSaveFolder: (name: String, editingId: String?) -> String?,
   onRemoveFolder: (folderId: String) -> Unit,
@@ -343,6 +347,7 @@ fun PlainRssScreen(
             feedToRename = feed
           },
           onMoveFeedToFolder = onMoveFeedToFolder,
+          onToggleFolderCollapsed = onToggleFolderCollapsed,
           onRequestRemoveFeed = { feed -> feedToDelete = feed },
           modifier = Modifier
             .width(260.dp)
@@ -448,6 +453,7 @@ fun PlainRssScreen(
               feedToRename = feed
             },
             onMoveFeedToFolder = onMoveFeedToFolder,
+            onToggleFolderCollapsed = onToggleFolderCollapsed,
             onRequestRemoveFeed = { feed -> feedToDelete = feed },
             modifier = Modifier.fillMaxSize(),
           )
@@ -472,6 +478,7 @@ private fun FeedsPane(
   onRequestExportOpml: () -> Unit,
   onRequestRenameFeed: (Feed) -> Unit,
   onMoveFeedToFolder: (url: String, folderId: String?) -> Unit,
+  onToggleFolderCollapsed: (folderId: String) -> Unit,
   onRequestRemoveFeed: (Feed) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -621,17 +628,26 @@ private fun FeedsPane(
           testTag = "filterStarred",
         )
       }
+      val collapsedFolders = uiState.preferences.collapsedFolders
+      val unfiledFeeds = uiState.unfiledFeeds
+      val unfiledCollapsed = ReaderPreferences.UNFILED_FOLDER_ID in collapsedFolders
       item(key = "filter_unfiled") {
         FilterRowItem(
           title = stringResource(R.string.filter_unfiled),
-          badgeCount = null,
+          badgeCount = unfiledFeeds.sumOf { unreadCounts[it.url] ?: 0 },
           selected = uiState.selectedFilter == FeedFilter.Unfiled,
           onClick = { onSelectFilter(FeedFilter.Unfiled) },
           testTag = "filterUnfiled",
+          // A group without feeds has nothing to fold, so it gets no arrow.
+          collapsed = unfiledCollapsed.takeIf { unfiledFeeds.isNotEmpty() },
+          onToggleCollapsed = { onToggleFolderCollapsed(ReaderPreferences.UNFILED_FOLDER_ID) },
         )
       }
 
-      items(uiState.unfiledFeeds, key = { "unfiled_${it.url}" }) { feed ->
+      items(
+        if (unfiledCollapsed) emptyList() else unfiledFeeds,
+        key = { "unfiled_${it.url}" },
+      ) { feed ->
         FeedRowItem(
           feed = feed,
           unreadCount = unreadCounts[feed.url] ?: 0,
@@ -646,17 +662,23 @@ private fun FeedsPane(
       }
 
       for ((id, name) in uiState.sortedFolders) {
+        val folderFeeds = uiState.feedsInFolder(id)
+        val folderCollapsed = id in collapsedFolders
         item(key = "folder_$id") {
           FilterRowItem(
             title = name,
-            badgeCount = null,
+            badgeCount = folderFeeds.sumOf { unreadCounts[it.url] ?: 0 },
             selected = uiState.selectedFilter == FeedFilter.Folder(id),
             onClick = { onSelectFilter(FeedFilter.Folder(id)) },
             testTag = "folder_$name",
+            collapsed = folderCollapsed.takeIf { folderFeeds.isNotEmpty() },
+            onToggleCollapsed = { onToggleFolderCollapsed(id) },
           )
         }
-        val folderFeeds = uiState.feedsInFolder(id)
-        items(folderFeeds, key = { "folder_${id}_${it.url}" }) { feed ->
+        items(
+          if (folderCollapsed) emptyList() else folderFeeds,
+          key = { "folder_${id}_${it.url}" },
+        ) { feed ->
           FeedRowItem(
             feed = feed,
             unreadCount = unreadCounts[feed.url] ?: 0,
@@ -709,6 +731,8 @@ private fun FilterRowItem(
   selected: Boolean,
   onClick: () -> Unit,
   testTag: String,
+  collapsed: Boolean? = null,
+  onToggleCollapsed: () -> Unit = {},
 ) {
   val containerColor =
     if (selected) {
@@ -724,12 +748,37 @@ private fun FilterRowItem(
       )
     },
     trailingContent = {
-      if (badgeCount != null && badgeCount > 0) {
-        Text(
-          text = badgeCount.toString(),
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        if (badgeCount != null && badgeCount > 0) {
+          Text(
+            text = badgeCount.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        // null means the row is not a folder, or the folder is empty.
+        if (collapsed != null) {
+          // Its own button, so folding a folder does not also select it.
+          IconButton(
+            onClick = onToggleCollapsed,
+            modifier = Modifier.testTag("toggle_$testTag"),
+          ) {
+            Icon(
+              imageVector =
+                if (collapsed) {
+                  Icons.AutoMirrored.Filled.KeyboardArrowRight
+                } else {
+                  Icons.Default.KeyboardArrowDown
+                },
+              contentDescription =
+                stringResource(
+                  if (collapsed) R.string.action_expand_folder else R.string.action_collapse_folder,
+                  title,
+                ),
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
       }
     },
     colors = ListItemDefaults.colors(containerColor = containerColor),
@@ -1507,6 +1556,7 @@ private fun PlainRssScreenCompactPreview() {
       onRefreshAll = {},
       onRenameFeed = { _, _ -> },
       onMoveFeedToFolder = { _, _ -> },
+      onToggleFolderCollapsed = {},
       onRemoveFeed = {},
       onSaveFolder = { _, _ -> null },
       onRemoveFolder = {},

@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 
 from defusedxml import ElementTree
 
-from plain_rss.domains.feeds.addresses import web_address
+from plain_rss.domains.feeds.addresses import secure_address, web_address
 
 MAX_FOLDER_NAME = 80
 
@@ -53,7 +53,8 @@ def read_opml(payload: bytes, known: set[str]) -> ImportResult:
         node, folder = pending.pop()
         label = node.get("title") or node.get("text") or ""
         if "xmlUrl" in node.attrib:
-            address = web_address(node.get("xmlUrl", ""))
+            # An http:// entry is stored as https://, the only kind loaded.
+            address = secure_address(web_address(node.get("xmlUrl", "")))
             if not address:
                 result.invalid += 1
             elif address in seen:

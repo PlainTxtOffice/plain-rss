@@ -6,7 +6,7 @@ import re
 from html import escape
 from html.parser import HTMLParser
 
-from plain_rss.domains.feeds.addresses import web_address
+from plain_rss.domains.feeds.addresses import secure_address, web_address
 
 _FORMATTING = frozenset(
     [
@@ -62,7 +62,11 @@ class ReaderContent(HTMLParser):
             if address:
                 self.fragments.append(f'<a href="{escape(address)}">')
         elif tag == "img" and len(self.images) < MAX_IMAGES:
-            address = web_address(fields.get("src") or "", self.base)
+            # Images load over HTTPS only: an http address is asked for
+            # as HTTPS.
+            address = secure_address(
+                web_address(fields.get("src") or "", self.base)
+            )
             if address and address not in self.images:
                 self.images.append(address)
 

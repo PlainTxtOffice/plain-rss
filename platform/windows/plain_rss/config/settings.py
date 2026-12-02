@@ -61,6 +61,8 @@ class ReaderSettings:
         default_factory=ArticleListSettings,
     )
     date_display_format: DateDisplayFormat = "month_day_12_hour"
+    # Sidebar scope keys of the folders shown collapsed, such as "folder:News".
+    collapsed_folders: tuple[str, ...] = ()
 
 
 class SettingsRepository:
@@ -135,6 +137,23 @@ def _parse_settings(raw_settings: object) -> ReaderSettings:
         date_display_format=normalize_date_display_format(
             raw_settings.get("date_display_format"),
         ),
+        collapsed_folders=_normalize_collapsed_folders(
+            raw_settings.get("collapsed_folders"),
+        ),
+    )
+
+
+def _normalize_collapsed_folders(raw_folders: object) -> tuple[str, ...]:
+    """Return the stored collapsed-folder keys, dropping anything else."""
+    if not isinstance(raw_folders, list):
+        return ()
+    return tuple(
+        dict.fromkeys(
+            key
+            for key in raw_folders
+            if isinstance(key, str)
+            and (key == "unfiled" or key.startswith("folder:"))
+        )
     )
 
 

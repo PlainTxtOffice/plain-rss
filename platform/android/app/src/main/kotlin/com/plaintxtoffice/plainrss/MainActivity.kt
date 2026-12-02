@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
           onRefreshAll = viewModel::refreshAllFeeds,
           onRenameFeed = viewModel::renameFeed,
           onMoveFeedToFolder = viewModel::moveFeedToFolder,
+          onToggleFolderCollapsed = viewModel::toggleFolderCollapsed,
           onRemoveFeed = viewModel::removeFeed,
           onSaveFolder = viewModel::saveFolder,
           onRemoveFolder = viewModel::removeFolder,

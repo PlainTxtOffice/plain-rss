@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -97,12 +98,9 @@ class Library:
                 self.db.execute(
                     "INSERT OR IGNORE INTO feed(url,title,folder,custom) "
                     "VALUES(?,?,?,?)",
-                    (
-                        outline.url,
-                        outline.title,
-                        folder or None,
-                        outline.title != outline.url,
-                    ),
+                    # Whether the name is the user's own is decided at the
+                    # first refresh, when the publisher's name is known.
+                    (outline.url, outline.title, folder or None, 0),
                 )
 
     def move_feed(self, url: str, folder: str) -> None:
@@ -151,7 +149,12 @@ class Library:
         )
         term = query.strip().casefold()
         return tuple(
-            FeedEntry(**{**row, "images": tuple(json.loads(row["images"]))})
+            FeedEntry(
+                **{
+                    **{key: row[key] for key in row.keys() if key != "seen"},  # noqa: SIM118 - sqlite3.Row is not a mapping
+                    "images": tuple(json.loads(row["images"])),
+                }
+            )
             for row in rows
             if not term
             or term in row["title"].casefold()
@@ -183,12 +186,22 @@ class Library:
                     "INSERT INTO feed(url,title) VALUES(?,?)",
                     (url, parsed.title),
                 )
+            if not parsed.unchanged:
+                # A feed imported from OPML arrives with the name it had in the
+                # other reader. If the publisher's name differs at the first
+                # download, the imported name was the user's choice and is kept.
+                self.db.execute(
+                    "UPDATE feed SET custom=1 WHERE url=? AND updated='' "
+                    "AND NOT custom AND title<>url AND title<>?",
+                    (url, parsed.title),
+                )
             self.db.execute(
                 "UPDATE feed SET updated=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                 "WHERE url=?",
                 (url,),
             )
             if not parsed.unchanged:
+                seen = self._first_seen(url, parsed)
                 self.db.execute(
                     "UPDATE feed SET title=CASE WHEN custom THEN title "
                     "ELSE ? END, etag=?,modified=? WHERE url=?",
@@ -196,7 +209,7 @@ class Library:
                 )
                 self.db.executemany(
                     """INSERT INTO article(feed_url,guid,title,link,summary,
-                    published,images,search_text) VALUES(?,?,?,?,?,?,?,?)
+                    published,images,search_text,seen) VALUES(?,?,?,?,?,?,?,?,?)
                     ON CONFLICT(feed_url,guid) DO UPDATE SET
                     title=excluded.title,
                     link=coalesce(nullif(excluded.link,''),article.link),
@@ -217,19 +230,48 @@ class Library:
                             e.published,
                             json.dumps(e.images),
                             e.search_text,
+                            seen[e.guid],
                         )
                         for e in parsed.entries
                     ),
                 )
             self._trim(url, limit)
 
+    def _first_seen(self, url: str, parsed: ParsedFeed) -> dict[str, float]:
+        """Stamp each listed article with when the reader first saw it.
+
+        - Feeds list newest first. A new article is stamped just older than the
+          article listed before it, so one at the top counts as newest.
+        - An article that retention trimmed while the feed still lists it is
+          stamped below the kept ones, so repeated downloads do not rotate the
+          retained set.
+        """
+        seen: dict[str, float] = {
+            row[0]: row[1]
+            for row in self.db.execute(
+                "SELECT guid, seen FROM article WHERE feed_url=?", (url,)
+            )
+        }
+        now = time.time()
+        previous: float | None = None
+        for entry in parsed.entries:
+            if entry.guid not in seen:
+                seen[entry.guid] = now if previous is None else previous - 0.001
+            previous = seen[entry.guid]
+        return seen
+
     def _trim(self, url: str, limit: int) -> None:
-        """Keep the newest unstarred articles in retention-enabled feeds."""
+        """Keep the newest unstarred articles in retention-enabled feeds.
+
+        - Undated articles follow dated ones and rank by when they were first
+          seen, so a new undated article is never the first to be trimmed.
+        """
         self.db.execute(
             """DELETE FROM article WHERE rowid IN (
             SELECT a.rowid FROM article a JOIN feed f ON f.url=a.feed_url
             WHERE f.url=? AND f.retention AND NOT a.starred
-            ORDER BY published DESC,guid
+            ORDER BY published DESC,
+                CASE WHEN published IS NULL THEN seen END DESC, guid
             LIMIT -1 OFFSET ?)""",
             (url, limit),
         )

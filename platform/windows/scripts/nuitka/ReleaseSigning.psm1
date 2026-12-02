@@ -1,9 +1,10 @@
 function Get-ReleaseSigningThumbprint {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$PythonExecutable, [switch]$SkipSigning)
+    param([Parameter(Mandatory)][string]$PythonExecutable, [switch]$Sign)
 
-    if ($SkipSigning) {
-        Write-Warning 'Building an unsigned executable because -SkipSigning was requested.'
+    # Signing is opt-in: each signed file is one metered cloud signing.
+    if (-not $Sign) {
+        Write-Warning 'Building unsigned. Pass -Sign for a distribution build.'
         return
     }
 
@@ -12,15 +13,13 @@ function Get-ReleaseSigningThumbprint {
         throw "Could not inspect the selected Nuitka installation (exit $LASTEXITCODE)."
     }
     if (-not ($plugins -match '^\s*data-hiding(?:\s|$)')) {
-        Write-Warning 'Building an unsigned executable with the free edition of Nuitka.'
-        return
+        throw '-Sign needs Nuitka Commercial, which provides the signtool plugin.'
     }
 
     $thumbprint = [Environment]::GetEnvironmentVariable('WINDOWS_CERTIFICATE_SHA1', 'User')
     if (-not $thumbprint) { $thumbprint = $env:WINDOWS_CERTIFICATE_SHA1 }
     if (-not $thumbprint) {
-        Write-Warning 'Building an unsigned executable because WINDOWS_CERTIFICATE_SHA1 is unset.'
-        return
+        throw '-Sign needs WINDOWS_CERTIFICATE_SHA1 set to the certificate thumbprint.'
     }
     $thumbprint = $thumbprint -replace '\s', ''
     if ($thumbprint -notmatch '^[a-fA-F0-9]{40}$') {

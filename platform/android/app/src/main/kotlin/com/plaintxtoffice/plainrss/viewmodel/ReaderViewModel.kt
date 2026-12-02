@@ -326,6 +326,8 @@ class ReaderViewModel(
           "That feed is already added."
         } else {
           applyFetchedFeed(fetched, resolvedUrl, createIfMissing = true)
+          // A new feed has no folder; open Unfiled so it is not added out of sight.
+          expandFolder(ReaderPreferences.UNFILED_FOLDER_ID)
           saveLibraryOrThrow()
           null
         }
@@ -579,7 +581,42 @@ class ReaderViewModel(
     return null
   }
 
+  /**
+   * Hides or shows the feeds of one folder in the feed list. [folderId] is a folder's id, or
+   * [ReaderPreferences.UNFILED_FOLDER_ID] for the feeds without a folder. A selected feed that
+   * becomes hidden hands the selection to its folder, so the highlighted row stays on screen.
+   */
+  fun toggleFolderCollapsed(folderId: String) {
+    val collapsing = folderId !in _uiState.value.preferences.collapsedFolders
+    updatePreferences {
+      it.copy(
+        collapsedFolders =
+          if (collapsing) it.collapsedFolders + folderId else it.collapsedFolders - folderId,
+      )
+    }
+    if (!collapsing) return
+    _uiState.update { state ->
+      val selectedUrl = (state.selectedFilter as? FeedFilter.FeedItem)?.url ?: return@update state
+      val feed = state.feeds.firstOrNull { it.url == selectedUrl } ?: return@update state
+      val unfiled = folderId == ReaderPreferences.UNFILED_FOLDER_ID
+      val hidden = if (unfiled) state.isUnfiled(feed) else feed.folderId == folderId
+      if (!hidden) return@update state
+      state.copy(
+        selectedFilter = if (unfiled) FeedFilter.Unfiled else FeedFilter.Folder(folderId),
+        selectedArticleId = null,
+        imagePermissionArticleId = null,
+      )
+    }
+  }
+
+  private fun expandFolder(folderId: String) {
+    if (folderId in _uiState.value.preferences.collapsedFolders) {
+      updatePreferences { it.copy(collapsedFolders = it.collapsedFolders - folderId) }
+    }
+  }
+
   fun removeFolder(folderId: String) {
+    expandFolder(folderId)
     _uiState.update { state ->
       val (updatedFolders, updatedFeeds) = ReaderLibrary.removeFolder(
         folderId = folderId,

@@ -1,10 +1,10 @@
 ---
-last_updated: 2026-12-01
-version: 6.2.3
+last_updated: 2026-12-02
+version: 6.6.0
 product_versions:
-  windows: "0.2.0"
-  ios: "1.1.1"
-  android: "1.1.2"
+  windows: "1.0.0"
+  ios: "1.2.0"
+  android: "1.2.0"
 generated_from: "dev-docs/specs/USER_MANUAL_SPEC.instructions.md"
 ---
 
@@ -13,16 +13,18 @@ generated_from: "dev-docs/specs/USER_MANUAL_SPEC.instructions.md"
 ## Overview
 
 Plain RSS is an RSS and Atom reader for people who want to follow websites from
-one place. The Windows app (in development) uses a desktop window with
-subscriptions, articles, and previews. iOS and Android use a feed list, article
+one place. The Windows app uses a desktop window with subscriptions, articles,
+and previews. iOS and Android use a feed list, article
 list, and article reader.
 
 This manual describes the current repository implementation. Windows metadata
-reports version **0.2.0**; iOS application metadata reports **1.1.1**, build
-**6**; Android application metadata reports **1.1.2**. The Android app is
-available on Google Play and the iOS app on the App Store. Features marked with
-an iOS or Android version need that version or later. The Windows app is in
-development and has no released download. Features differ between platforms.
+reports version **1.0.0**; iOS application metadata reports **1.2.0**, build
+**7**; Android application metadata reports **1.2.0**. The Android app is
+available on Google Play and the iOS app on the App Store, where the newest
+versions are iOS 1.1.1 and Android 1.1.2; version 1.2.0 is not released yet.
+Features marked with an iOS or Android version need that version or later.
+Windows 1.0.0 is available as an installer and a portable program from the
+project's GitHub releases. Features differ between platforms.
 
 <!-- Verified from: platform/windows/pyproject.toml; platform/ios/plain RSS.xcodeproj/project.pbxproj; platform/android/app/build.gradle.kts; platform/windows/plain_rss/gui/views/root_window/window.py; platform/ios/plain RSS/ContentView.swift; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt -->
 
@@ -32,7 +34,7 @@ development and has no released download. Features differ between platforms.
 
 | Platform | Requirements and availability |
 | --- | --- |
-| Windows (in development) | Not released yet; there is no download to install. |
+| Windows | Version 1.0.0, for 64-bit Windows. Download the installer or the portable program from the [1.0.0 release on GitHub](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0). |
 | iOS | Version 1.1.1 on the [App Store](https://apps.apple.com/app/id6837553488). Requires iOS 26.4 or later on iPhone or iPad. |
 | Android | Available on [Google Play](https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss). Requires Android 8.0 or later. |
 
@@ -40,18 +42,32 @@ Install the Android app from Google Play or the iOS app from the App Store;
 neither needs an account or further setup. Once an installed copy is
 available, follow the tasks below.
 
-<!-- Verified from: platform/windows/pyproject.toml; platform/ios/plain RSS.xcodeproj/project.pbxproj; platform/android/app/build.gradle.kts [applicationId, minSdk] -->
+Windows 1.0.0 comes in two forms, and both hold the same app:
+
+| Form | File | What it does |
+| --- | --- | --- |
+| Installer | `plain-rss-setup.exe` | Installs Plain RSS for every user of the PC and adds a Start menu shortcut. Windows asks for administrator approval. A newer installer replaces the older version and keeps your library. |
+| Portable | `plain-rss-portable.exe` | Runs without installing. It keeps your library in a `plain-rss-data` folder beside the program, so both can sit on a USB drive. |
+
+The two forms keep separate libraries; see
+[Locate Windows files](#locate-windows-files). Use OPML export and import to
+move subscriptions from one to the other. Both files are signed by Plain Text
+Office LLC, and the release lists their SHA-256 checksums in `SHA256SUMS.txt`.
+
+<!-- Verified from: platform/windows/pyproject.toml; platform/windows/scripts/nuitka/onefile.ps1; platform/windows/scripts/advanced_installer/build-installer.ps1; platform/windows/scripts/advanced_installer/README.md; platform/windows/plain_rss/config/path_handler.py [resolve_storage]; platform/ios/plain RSS.xcodeproj/project.pbxproj; platform/android/app/build.gradle.kts [applicationId, minSdk]; gh release list [v1.0.0] -->
 
 ### Add your first subscription
 
 Have an RSS or Atom feed address ready. Prefer an HTTPS feed URL. Windows
 accepts a feed, website, YouTube channel, or playlist address and adds
-`https://` to a bare address. iOS and Android add `https://` when you omit the
-scheme, but insecure HTTP connections may be blocked. iOS 1.1.1 and Android
-1.1.1 store an `http://` address as `https://` and loads feeds and images over
-HTTPS only. On iOS and Android you can enter a website's address instead: when
-the page is not a feed, the app subscribes to the RSS or Atom feed that the page
-advertises. No account sign-in is part of the implemented feed-adding workflow.
+`https://` to a bare address. Windows 1.0.0 stores an `http://` address as
+`https://` and loads feeds and images over HTTPS only. iOS and Android add
+`https://` when you omit the scheme, but insecure HTTP connections may be
+blocked. iOS 1.1.1 and Android 1.1.1 store an `http://` address as `https://`
+and loads feeds and images over HTTPS only. On iOS and Android you can enter a
+website's address instead: when the page is not a feed, the app subscribes to
+the RSS or Atom feed that the page advertises. No account sign-in is part of the
+implemented feed-adding workflow.
 
 <!-- Verified from: platform/windows/plain_rss/gui/views/root_window/window.py [_add_feed]; platform/ios/plain RSS/ContentView.swift [addFeed, friendlyMessage]; platform/ios/plain RSS/FeedFetcher.swift [fetchNew]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [addFeed]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/network/FeedFetcher.kt [fetchNew]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/RssFeedParser.kt [FeedDiscovery] -->
 
@@ -59,9 +75,9 @@ advertises. No account sign-in is part of the implemented feed-adding workflow.
 
 ### Start on Windows
 
-The Windows app is in development and has no released download yet. When it
-starts, the window opens your saved library. By default it checks feeds on
-opening or returning, with 15 minutes between automatic checks. Choose
+Open **Plain RSS** from the Start menu after installing, or double-click the
+portable program. The window opens your saved library. By default it checks
+feeds on opening or returning, with 15 minutes between automatic checks. Choose
 **File > Quit** or close the window to exit. If a refresh is active, the app
 finishes stopping it before closing.
 
@@ -96,7 +112,7 @@ with the device's Home navigation; there is no in-app Quit command.
 
 | Platform | Main areas and controls |
 | --- | --- |
-| Windows (in development) | Choose a collection, folder, or subscription in the sidebar. Search or sort articles in the middle pane and read the selection on the right. Open **Folders** to organize feeds. |
+| Windows | Choose a collection, folder, or subscription in the sidebar. Search or sort articles in the middle pane and read the selection on the right. Open **Folders** to organize feeds. |
 | iOS | **All Articles**, **Unread**, **Starred**, **Unfiled**, folders, and individual feeds. Use **Add Feed**, **Refresh**, **Folders**, and **More** from the feed list. **More** contains settings, privacy, **Send Feedback**, and OPML actions. |
 | Android | **All Articles**, **Unread**, **Starred**, **Unfiled**, folders, and individual feeds. Use **Folders**, **Refresh**, **Add Feed**, and **More** at the top of the feed list. **More** contains **Import OPML…**, **Settings**, **Privacy**, **Send Feedback**, and **Export OPML…**. Each feed has an options button for moving, renaming, and removing it. |
 
@@ -110,7 +126,7 @@ to return.
 
 ### Subscribe to a feed
 
-#### Add a Windows subscription (in development)
+#### Add a Windows subscription
 
 1. Choose **Add feed** in the sidebar.
 1. Enter a feed URL, a website address, or a YouTube channel or playlist
@@ -201,7 +217,14 @@ choose **Feeds > Move to folder…** or **Rename feed…**. To rename or remove 
 folder, select it in the sidebar and use **Folders**. Removing a folder moves
 its feeds to **Unfiled** and keeps their articles.
 
-<!-- Verified from: platform/windows/plain_rss/gui/views/root_window/library_dialogs.py; platform/windows/plain_rss/domains/library/reader.py -->
+The sidebar lists each subscription under its folder, and subscriptions in no
+folder under **Unfiled**. A folder shows the unread total of its subscriptions.
+Click the arrow beside a folder to collapse or expand it, or select the folder
+and press the Left or Right arrow key. A collapsed folder keeps its unread
+total, and the app remembers which folders are collapsed. Clicking a folder's
+name shows the articles from all its subscriptions.
+
+<!-- Verified from: platform/windows/plain_rss/gui/views/root_window/library_dialogs.py; platform/windows/plain_rss/domains/library/reader.py; platform/windows/plain_rss/gui/views/root_window/panes/subscriptions.py [_rows, set_folder_collapsed, mousePressEvent, keyPressEvent]; platform/windows/plain_rss/config/settings.py [collapsed_folders] -->
 
 ### Organize iOS and Android feeds
 
@@ -218,7 +241,14 @@ keeps its feeds and articles, moving the feeds to **Unfiled**. The feed's menu
 has **Rename…**; enter a nonblank **Feed name** and choose **Save**.
 A later refresh keeps the name you chose.
 
-<!-- Verified from: platform/ios/plain RSS/ReaderSettings.swift [FolderManagerView, folderName, remove]; platform/ios/plain RSS/ContentView.swift [feedRow, renameFeed, apply]; platform/ios/plain RSS/Item.swift [rename, adoptPublisherTitle]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Dialogs.kt [FolderManagerDialog]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FeedRowItem]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/ReaderLibrary.kt [validateFolderName, removeFolder]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [renameFeed, applyFetchedFeed] -->
+On iOS 1.2.0 and Android 1.2.0, each folder and **Unfiled** show the unread
+total of their feeds and, when they hold feeds, an arrow at the right. Tap the
+arrow to collapse or expand the folder; tapping the folder's name still shows
+its articles. A collapsed folder keeps its unread total, and the app remembers
+which folders are collapsed. Adding a feed expands **Unfiled** so the new feed
+is in view.
+
+<!-- Verified from: platform/ios/plain RSS/ReaderSettings.swift [FolderManagerView, folderName, remove]; platform/ios/plain RSS/ContentView.swift [feedRow, renameFeed, apply]; platform/ios/plain RSS/Item.swift [rename, adoptPublisherTitle]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Dialogs.kt [FolderManagerDialog]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FeedRowItem]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/ReaderLibrary.kt [validateFolderName, removeFolder]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [renameFeed, applyFetchedFeed, toggleFolderCollapsed]; platform/ios/plain RSS/ContentView.swift [folderRow, toggleFolder]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FilterRowItem] -->
 
 ### Remove a subscription
 
@@ -256,12 +286,13 @@ for the app's offline privacy information.
 
 ## Settings and Preferences
 
-### Change Windows display preferences (in development)
+### Change Windows display preferences
 
 Choose **File > Settings...**, select an **Article dates** option, then choose
 **OK**. **Cancel** keeps the current setting. The default is month-first with a
 12-hour clock; alternatives are month-first with a 24-hour clock, day-first
-with a 24-hour clock, and year-month-day with a 24-hour clock.
+with a 24-hour clock, and year-month-day with a 24-hour clock. The dialog also
+shows the app's version.
 
 Click **Article** or **Published** to sort; drag column headers to reorder them.
 The default is publication date descending. Date format, column order, sort
@@ -312,7 +343,7 @@ Cleanup cannot be undone, and older articles may no longer be on the server.
 
 ## Importing and Exporting
 
-### Import and export Windows subscriptions (in development)
+### Import and export Windows subscriptions
 
 1. Choose **File > Export JSON...**.
 1. Select the destination filename and save.
@@ -372,19 +403,19 @@ also supports its original JSON export.
 
 | Platform | Command or control | Effect |
 | --- | --- | --- |
-| Windows (in development) | **Feeds > Add feed** | Subscribe to a URL. |
-| Windows (in development) | **Feeds > Refresh** | Refresh all subscriptions. |
-| Windows (in development) | **Feeds > Remove feed** | Confirm removal of the selected subscription and its articles. |
-| Windows (in development) | **Article > Open article** | Open the selected article in the browser. |
-| Windows (in development) | **File > Settings...** | Change reader, sorting, refresh, and retention preferences. |
-| Windows (in development) | **File > Export JSON...** | Save the subscription list. |
-| Windows (in development) | **Help > Send Feedback...** | Open the feedback window. |
-| Windows (in development) | **Help > About Plain RSS** | Show application information. |
-| Windows (in development) | **File > Quit** | Close the application. |
+| Windows | **Feeds > Add feed** | Subscribe to a URL. |
+| Windows | **Feeds > Refresh** | Refresh all subscriptions. |
+| Windows | **Feeds > Remove feed** | Confirm removal of the selected subscription and its articles. |
+| Windows | **Article > Open article** | Open the selected article in the browser. |
+| Windows | **File > Settings...** | Change reader, sorting, refresh, and retention preferences. |
+| Windows | **File > Export JSON...** | Save the subscription list. |
+| Windows | **Help > Send Feedback...** | Open the feedback window. |
+| Windows | **Help > About Plain RSS** | Show application information. |
+| Windows | **File > Quit** | Close the application. |
 | iOS | **More**, swipe actions, and feed context menus | Access import/export, preferences, privacy, read/star controls, and feed organization. |
 | Android | **More**, swipe actions, article buttons, and feed options buttons | Access import/export, preferences, privacy, feedback, read/star controls, and feed organization. |
 
-The Windows app (in development) uses system-standard keyboard bindings for
+The Windows app uses system-standard keyboard bindings for
 adding, refreshing, removing, opening, and quitting, and shows its shortcuts
 beside each menu command; a fixed key list is not verified here. It has no
 command-line options for tasks. Dedicated iOS and Android keyboard shortcuts are
@@ -396,13 +427,25 @@ not declared in the inspected interfaces.
 
 ### Locate Windows files
 
-The Windows app is in development. It uses these locations:
+Where the Windows app keeps its files depends on how it was set up:
+
+| Setup | Data folder |
+| --- | --- |
+| Installed with the installer | `%LOCALAPPDATA%/plain-rss/` |
+| Portable program | `plain-rss-data/` beside the program, or `%LOCALAPPDATA%/plain-rss/` if that folder cannot be written, such as on read-only media |
+
+Inside the data folder:
 
 | File | Location |
 | --- | --- |
-| Subscriptions, folders, articles, read status and stars | `%LOCALAPPDATA%/plain-rss/data/library.sqlite3` |
-| Display preferences | `%LOCALAPPDATA%/plain-rss/data/settings.json` |
-| Application log | `%LOCALAPPDATA%/plain-rss/logs/rss_reader.log` |
+| Subscriptions, folders, articles, read status and stars | `data/library.sqlite3` |
+| Display preferences | `data/settings.json` |
+| Application log | `logs/rss_reader.log` |
+
+To move a portable copy, move the program and its `plain-rss-data` folder
+together. A newer portable program placed beside the same folder opens the same
+library. Uninstalling the installed app leaves `%LOCALAPPDATA%/plain-rss/` in
+place.
 
 Use the application controls to change subscriptions and preferences. Manual
 editing is not required. On first use, Windows imports subscriptions from the
@@ -410,7 +453,7 @@ earlier `subscriptions.json` file. Saved articles and reading state remain
 available after restarting offline. If the library cannot open, choose **Retry**
 or **Continue without saving articles** for a temporary session.
 
-<!-- Verified from: platform/windows/plain_rss/config/path_handler.py; platform/windows/plain_rss/domains/library/store.py; platform/windows/plain_rss/gui/app.py -->
+<!-- Verified from: platform/windows/plain_rss/config/path_handler.py [resolve_storage, PORTABLE_DATA_DIR_NAME]; platform/windows/plain_rss/config/logging/log_config.py; platform/windows/plain_rss/domains/library/store.py; platform/windows/plain_rss/gui/app.py; platform/windows/scripts/advanced_installer/README.md -->
 
 ### Understand iOS storage
 
@@ -450,13 +493,13 @@ browsers and exported files have their own storage outside the reader.
 
 | Symptom | Likely Cause | Resolution |
 | --- | --- | --- |
-| Windows (in development) rejects a feed URL | Invalid address or unsupported scheme | Enter a website or feed address using HTTP or HTTPS. |
+| Windows rejects a feed URL | Invalid address or unsupported scheme | Enter a website or feed address using HTTP or HTTPS. |
 | A feed already exists | The URL is already subscribed | Select the existing feed instead of adding it again. |
 | iOS or Android reports an insecure connection | The server uses blocked HTTP | Try the publisher's HTTPS feed URL. |
 | iOS or Android reports that no RSS or Atom feed was found | The address is a web page that advertises no feed | Enter the address of the feed itself. |
 | Adding or importing on iOS or Android asks you to wait | A refresh is in progress | Wait for it to finish, then retry. |
 | Feed refresh fails | Network, server, or feed parsing error | Check the displayed error and feed address, then retry Refresh. |
-| Windows (in development) cannot save display settings | The settings file cannot be written | Check access to the data folder and retry. |
+| Windows cannot save display settings | The settings file cannot be written | Check access to the data folder and retry. |
 | iOS or Android shows **Your data couldn't be opened** | The persistent library could not be opened | Choose **Retry**. **Continue Without Saving** uses temporary storage; changes made in that mode will not persist. Existing saved data is left untouched. |
 | iOS or Android images are absent | Remote images are disabled or a resource is rejected | Use Load images for the current article. Unsupported, oversized, or failed images may remain absent; open the original article if needed. |
 | OPML import rejects a file | It is not a valid OPML document | Export OPML from the source reader; renaming another format does not convert it. |
@@ -513,7 +556,7 @@ Each app also has a feedback window:
 | --- | --- |
 | iOS | Choose **More > Send Feedback**. |
 | Android | Choose **More > Send Feedback**. |
-| Windows (in development) | Choose **Help > Send Feedback...**. |
+| Windows | Choose **Help > Send Feedback...**. |
 
 - **Report a bug** and **Request a feature** open a draft in your email app,
   addressed to `feedback@plaintxtoffice.com`, or to `support@plaintxtoffice.com`

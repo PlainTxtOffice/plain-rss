@@ -17,10 +17,11 @@ Each build workflow retains its artifacts for 30 days.
 
 ## Windows
 
-CI checks `platform/windows/` on Python 3.14. The build workflow uses
-Python 3.14 and the
+CI and the build workflow read the Python version from `requires-python` in
+`platform/windows/pyproject.toml`, so it is set in one place. The build
+workflow uses the
 [Nuitka scripts](../../platform/windows/scripts/nuitka/README.md) to package
-`Plain RSS.exe` as a standalone folder and a single executable. The hosted
+Plain RSS as a standalone folder and a portable executable. The hosted
 runner uses free Nuitka and uploads unsigned artifacts. Signed releases use
 the same scripts on the configured Windows signing machine.
 

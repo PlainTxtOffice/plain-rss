@@ -3,6 +3,7 @@ package com.plaintxtoffice.plainrss
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.plaintxtoffice.plainrss.model.Article
 import com.plaintxtoffice.plainrss.model.Feed
+import com.plaintxtoffice.plainrss.model.ReaderPreferences
 import com.plaintxtoffice.plainrss.network.ReaderImageFetcher
 import com.plaintxtoffice.plainrss.ui.FeedbackDialog
 import com.plaintxtoffice.plainrss.ui.FeedbackKind
@@ -47,6 +49,7 @@ class PlainRssScreenTest {
           onRefreshAll = {},
           onRenameFeed = { _, _ -> },
           onMoveFeedToFolder = { _, _ -> },
+          onToggleFolderCollapsed = {},
           onRemoveFeed = {},
           onSaveFolder = { _, _ -> null },
           onRemoveFolder = {},
@@ -70,6 +73,76 @@ class PlainRssScreenTest {
     composeTestRule.onNodeWithText("All Articles").assertIsDisplayed()
     composeTestRule.onNodeWithTag("addFirstFeedButton").assertIsDisplayed()
     composeTestRule.onNodeWithTag("importFromAnotherAppButton").assertIsDisplayed()
+  }
+
+  @Test
+  fun foldingUnfiled_hidesItsFeedsUntilItIsOpenedAgain() {
+    var currentState by mutableStateOf(
+      ReaderUiState(
+        isLoaded = true,
+        feeds = listOf(Feed(url = "https://example.com/feed.xml", title = "Example Feed")),
+      )
+    )
+
+    composeTestRule.setContent {
+      PlainRssTheme {
+        PlainRssScreen(
+          uiState = currentState,
+          imageFetcher = fakeImageFetcher,
+          onSelectFilter = {},
+          onSelectArticle = {},
+          onSearchQueryChange = {},
+          onToggleArticleRead = {},
+          onToggleArticleStarred = {},
+          onMarkVisibleAsRead = {},
+          onAllowImages = {},
+          onHideImages = {},
+          onAddFeed = { null },
+          onRefreshAll = {},
+          onRenameFeed = { _, _ -> },
+          onMoveFeedToFolder = { _, _ -> },
+          onToggleFolderCollapsed = { id ->
+            val folded = currentState.preferences.collapsedFolders
+            currentState = currentState.copy(
+              preferences = currentState.preferences.copy(
+                collapsedFolders = if (id in folded) folded - id else folded + id,
+              ),
+            )
+          },
+          onRemoveFeed = {},
+          onSaveFolder = { _, _ -> null },
+          onRemoveFolder = {},
+          onRetentionChange = {},
+          onApplyRetentionToAll = {},
+          onRefreshOnOpenChange = {},
+          onArticleOrderChange = {},
+          onFeedOrderChange = {},
+          onDateDisplayChange = {},
+          onRequestImportOpml = {},
+          onRequestExportOpml = {},
+          onOpenExternalUrl = {},
+          onClearErrorMessage = {},
+          onClearImportSummary = {},
+          onRetryStorage = {},
+          onContinueWithoutSaving = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Example Feed").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("toggle_filterUnfiled")
+      .assertContentDescriptionEquals("Collapse Unfiled")
+      .performClick()
+    composeTestRule.onNodeWithText("Example Feed").assertDoesNotExist()
+    assertEquals(
+      setOf(ReaderPreferences.UNFILED_FOLDER_ID),
+      currentState.preferences.collapsedFolders,
+    )
+    // Folding is not selecting: the feed list is still the screen on show.
+    composeTestRule.onNodeWithTag("toggle_filterUnfiled")
+      .assertContentDescriptionEquals("Expand Unfiled")
+      .performClick()
+    composeTestRule.onNodeWithText("Example Feed").assertIsDisplayed()
   }
 
   @Test
@@ -116,6 +189,7 @@ class PlainRssScreenTest {
           onRefreshAll = {},
           onRenameFeed = { _, _ -> },
           onMoveFeedToFolder = { _, _ -> },
+          onToggleFolderCollapsed = {},
           onRemoveFeed = {},
           onSaveFolder = { _, _ -> null },
           onRemoveFolder = {},

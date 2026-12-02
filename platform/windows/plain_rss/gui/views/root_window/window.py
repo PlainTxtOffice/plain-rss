@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from plain_rss.domains.library.reader import Library
 
 AUTO_REFRESH_SECONDS = 15 * 60
+AUTO_REFRESH_RETRY_SECONDS = 60
 
 
 class RootWindow(QMainWindow):
@@ -74,6 +75,8 @@ class RootWindow(QMainWindow):
         self.downloads.finished.connect(self._finished)
         self._import_result: ImportResult | None = None
         self._close_requested = False
+        self._auto_refresh_started = 0
+        self._auto_refresh_attempted = 0
         self._entry: FeedEntry | None = None
         self._settings_save_timer = QTimer(self)
         self._settings_save_timer.setSingleShot(True)
@@ -97,7 +100,11 @@ class RootWindow(QMainWindow):
             [self.menus.toggle_read, self.menus.star, self.menus.images],
         )
         self.setCentralWidget(self.workspace)
+        self._subscriptions_pane.set_collapsed(self._settings.collapsed_folders)
         self._subscriptions_pane.currentItemChanged.connect(self._scope_changed)
+        self._subscriptions_pane.collapsed_changed.connect(
+            self._folders_collapsed
+        )
         self._articles_pane.currentItemChanged.connect(self._select_article)
         self._articles_pane.itemClicked.connect(self._reopen_unread)
         self._articles_pane.preferences_changed.connect(self._layout_changed)
@@ -175,6 +182,11 @@ class RootWindow(QMainWindow):
         else:
             self._preview_pane.clear_preview()
         self._reader_actions()
+
+    def _folders_collapsed(self, keys: tuple[str, ...]) -> None:
+        """Remember which sidebar folders are collapsed."""
+        if keys != self._settings.collapsed_folders:
+            self._save_settings(replace(self._settings, collapsed_folders=keys))
 
     def _scope_changed(self) -> None:
         """Leave the previous reader when navigating or searching."""
@@ -369,7 +381,13 @@ class RootWindow(QMainWindow):
             )
 
     def refresh_if_stale(self) -> None:
-        """Throttle foreground attempts, including failed downloads."""
+        """Refresh on opening or returning, at most every fifteen minutes.
+
+        - The time is saved only once a feed has loaded, so opening the app
+          offline tries again on the next return instead of waiting.
+        - A failed attempt is not repeated within a minute, because a desktop
+          window is activated often.
+        """
         if (
             not self._settings.refresh_on_open
             or self.downloads.thread_task is not None
@@ -377,10 +395,14 @@ class RootWindow(QMainWindow):
             return
         now = int(time())
         elapsed = now - self._settings.last_auto_refresh
+        since_attempt = now - self._auto_refresh_attempted
         if (
-            elapsed < 0 or elapsed >= AUTO_REFRESH_SECONDS
-        ) and self.library.feeds():
-            self._save_settings(replace(self._settings, last_auto_refresh=now))
+            (elapsed < 0 or elapsed >= AUTO_REFRESH_SECONDS)
+            and not 0 <= since_attempt < AUTO_REFRESH_RETRY_SECONDS
+            and self.library.feeds()
+        ):
+            self._auto_refresh_attempted = now
+            self._auto_refresh_started = now
             self.refresh_feeds()
 
     def refresh_feeds(self) -> None:
@@ -423,6 +445,11 @@ class RootWindow(QMainWindow):
 
     def _finished(self) -> None:
         """Report completion or finish a pending window close."""
+        started, self._auto_refresh_started = self._auto_refresh_started, 0
+        if started and self.downloads.loaded:
+            self._save_settings(
+                replace(self._settings, last_auto_refresh=started)
+            )
         if self._close_requested:
             self.close()
             return

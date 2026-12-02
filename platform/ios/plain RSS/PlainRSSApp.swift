@@ -22,6 +22,8 @@ struct PlainRSSApp: App {
             let container = try ModelContainer(for: schema, configurations: [modelConfiguration])
             #if DEBUG
             if fixture {
+                // The feed list starts with every folder open, whatever an earlier run left folded.
+                UserDefaults.standard.removeObject(forKey: "collapsedFolders")
                 let feed = Feed(url: "https://fixture.invalid/feed", title: "Fixture Feed")
                 let article = Article(guid: "fixture", title: "Synthetic Article", summary: "Offline fixture", publishedAt: Date(timeIntervalSince1970: 0))
                 article.feed = feed

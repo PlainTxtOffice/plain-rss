@@ -21,6 +21,7 @@ from plain_rss.config.settings import (
     ReaderSettings,
     normalize_date_display_format,
 )
+from plain_rss.gui.feedback import app_version
 
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QWidget
@@ -92,6 +93,8 @@ class SettingsDialog(QDialog):
         cleanup = QPushButton("Apply limit to existing articles…")
         cleanup.clicked.connect(self._request_cleanup)
         layout.addRow(cleanup)
+        self.version = QLabel(app_version("plain-rss"))
+        layout.addRow("Version", self.version)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel
             | QDialogButtonBox.StandardButton.Ok

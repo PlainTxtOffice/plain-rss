@@ -34,7 +34,7 @@ dev-docs/TODO.txt
 platform/windows/data/subscriptions.json
 platform/windows/data/settings.json
 dev-docs/gui_design.md
-dev-docs/packaging/nuitka/installing_nuitka.md
+platform/windows/dev-docs/build_instructions/nuitka/installing_nuitka.md
 .agents/memory.local.jsonl
 .agents/memory.local.jsonl.lock
 .DS_Store

@@ -36,6 +36,7 @@ class SubscriptionRefresh(QObject):
         self.adding = False
         self.retention = 200
         self.failures: list[str] = []
+        self.loaded = 0
 
     def start(
         self, feeds: tuple[Subscription, ...], *, adding: bool = False
@@ -45,6 +46,7 @@ class SubscriptionRefresh(QObject):
             return
         self.adding = adding
         self.failures.clear()
+        self.loaded = 0
         task = FeedRefresh(feeds, self.fetcher, discover=adding)
         task.feed_loaded.connect(self._merge)
         task.feed_failed.connect(self._failed)
@@ -65,6 +67,7 @@ class SubscriptionRefresh(QObject):
         except sqlite3.Error as error:
             self._failed(url, str(error))
             return
+        self.loaded += 1
         self.updated.emit(url)
 
     def _failed(self, url: str, reason: str) -> None:

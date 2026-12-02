@@ -26,9 +26,11 @@ CREATE TABLE IF NOT EXISTS article(
     published TEXT,
     images TEXT NOT NULL, search_text TEXT NOT NULL,
     is_read INTEGER NOT NULL DEFAULT 0,
-    starred INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(feed_url, guid)
+    starred INTEGER NOT NULL DEFAULT 0,
+    seen REAL NOT NULL DEFAULT 0, PRIMARY KEY(feed_url, guid)
 );
 """
+SCHEMA_VERSION = 2
 
 
 def _initialize(
@@ -37,7 +39,7 @@ def _initialize(
     """Create the schema and import subscriptions in a single transaction."""
     db.execute("BEGIN IMMEDIATE")
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1):
+    if version not in range(SCHEMA_VERSION + 1):
         msg = "This library needs a newer version of Plain RSS."
         raise ValueError(msg)
     if version == 0:
@@ -53,7 +55,13 @@ def _initialize(
                     for s in legacy.load(strict=True)
                 ],
             )
-        db.execute("PRAGMA user_version = 1")
+    elif version == 1:
+        # Version 2 records when each article was first seen, which ranks
+        # undated articles for retention. Existing articles all start equal.
+        db.execute(
+            "ALTER TABLE article ADD COLUMN seen REAL NOT NULL DEFAULT 0"
+        )
+    db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     db.commit()
 
 
