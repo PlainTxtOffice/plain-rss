@@ -15,9 +15,11 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/PlainTxtOffice/plain-rss" alt="MIT license"></a>
   <a href="https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss"><img src="https://img.shields.io/badge/platform-Android-3DDC84" alt="Platform: Android, on Google Play"></a>
-  <a href="https://apps.apple.com/app/id6837553488"><img src="https://img.shields.io/badge/platform-iOS-555555" alt="Platform: iOS, on the App Store"></a>
+  <a href="https://apps.apple.com/app/id6837553488"><img src="https://img.shields.io/badge/platform-iOS-3DDC84" alt="Platform: iOS, on the App Store"></a>
+  <a href="https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/platform-Windows-3DDC84" alt="Platform: Windows, on GitHub releases"></a>
   <a href="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/android-build.yml"><img src="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/android-build.yml/badge.svg?branch=main" alt="Android build status"></a>
   <a href="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/ios-build.yml"><img src="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/ios-build.yml/badge.svg?branch=main" alt="iOS Simulator build status"></a>
+  <a href="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/ci.yml"><img src="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows checks status"></a>
 </p>
 
 <p align="center">
