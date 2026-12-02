@@ -40,3 +40,5 @@ dev-docs/packaging/nuitka/installing_nuitka.md
 .DS_Store
 # Private Nuitka setup notes hold an access token; never commit them.
 installing_nuitka.md
+.agents/skills_export/*
+!.agents/skills_export/README.md

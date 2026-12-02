@@ -53,7 +53,7 @@ jobs:
       - name: Install project and Nuitka
         run: .venv/Scripts/python.exe -m pip install -e . "nuitka==4.2.2" zstandard
 
-      - name: Build with Nuitka
+      - name: Build unsigned with free Nuitka
         run: ./scripts/nuitka/${{ matrix.script }}
 
       - name: Upload build

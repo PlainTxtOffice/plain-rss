@@ -26,6 +26,7 @@
     <string name="action_add">Add</string>
     <string name="action_ok">OK</string>
     <string name="action_open_full_article">Open full article</string>
+    <string name="action_watch_video">Watch video</string>
     <string name="action_star">Star</string>
     <string name="action_unstar">Unstar</string>
     <string name="action_mark_read">Mark Read</string>
@@ -67,7 +68,7 @@
     <string name="remove_feed_ellipsis">Remove feed…</string>
     <string name="add_feed_url_label">Feed URL</string>
     <string name="add_feed_url_placeholder" translatable="false">example.com/feed.xml</string>
-    <string name="add_feed_hint">Enter the address of an RSS or Atom feed.</string>
+    <string name="add_feed_hint">Enter the address of an RSS or Atom feed, a website, or a YouTube channel.</string>
     <string name="folder_new_heading">New folder</string>
     <string name="folder_rename_heading">Rename folder</string>
     <string name="folder_name_label">Folder name</string>
@@ -96,6 +97,8 @@
     <string name="settings_article_dates">Article dates</string>
     <string name="settings_dates_note">Dates use your device’s locale and time zone. Articles without dates show “Date unavailable” and follow dated articles when sorting by date.</string>
     <string name="settings_storage_heading">Storage and cache</string>
+    <string name="settings_about_heading">About</string>
+    <string name="settings_version">Version %1$s</string>
     <string name="settings_storage_library_note">Feed text, read status, stars, and subscriptions are stored on this device and remain available offline. This is your library, not a temporary cache.</string>
     <string name="settings_storage_cache_note">Feed downloads bypass the HTTP cache and use server validators to avoid unchanged downloads. Reader images are off by default. Images you allow use temporary memory only; leaving an article or backgrounding the app revokes permission. The article reader uses nonpersistent storage. There is no persistent image cache to clear.</string>
     <string name="article_order_newest">Newest first</string>

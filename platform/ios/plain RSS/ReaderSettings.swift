@@ -28,6 +28,20 @@ nonisolated enum DateDisplay: String, CaseIterable {
     }
 }
 
+/// The app's version as shown in Settings, such as "1.1.1 (5)".
+nonisolated enum AppVersion {
+    static func text(version: String?, build: String?) -> String {
+        guard let version, !version.isEmpty else { return "Unknown" }
+        guard let build, !build.isEmpty else { return version }
+        return "\(version) (\(build))"
+    }
+
+    static var current: String {
+        let info = Bundle.main.infoDictionary
+        return text(version: info?["CFBundleShortVersionString"] as? String, build: info?["CFBundleVersion"] as? String)
+    }
+}
+
 /// Feed responses have validators stored in SwiftData, but no reusable HTTP cache.
 nonisolated enum FeedTransport {
     static func configuration() -> URLSessionConfiguration {
@@ -37,6 +51,8 @@ nonisolated enum FeedTransport {
         configuration.urlCredentialStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        // A server that keeps trickling data cannot hold a refresh open for long.
+        configuration.timeoutIntervalForResource = 90
         return configuration
     }
 }
@@ -57,6 +73,10 @@ enum ReaderLibrary {
                 guard let left = a.publishedAt else { return false }
                 guard let right = b.publishedAt else { return true }
                 return order == .oldest ? left < right : left > right
+            }
+            // Undated articles rank by when the app first saw them, so a new one is never the first to be trimmed.
+            if a.publishedAt == nil, a.fetchedAt != b.fetchedAt {
+                return order == .oldest ? a.fetchedAt < b.fetchedAt : a.fetchedAt > b.fetchedAt
             }
             let left = (a.feed?.url ?? "") + "\u{0}" + a.guid
             let right = (b.feed?.url ?? "") + "\u{0}" + b.guid
@@ -140,6 +160,10 @@ struct ReaderSettingsView: View {
                     Text("Feed text, read status, stars, and subscriptions are stored on this device and remain available offline. This is your library, not a temporary cache.")
                     Text("Feed downloads bypass the HTTP cache and use server validators to avoid unchanged downloads. Reader images are off by default. Images you allow use temporary memory only; leaving an article or backgrounding the app revokes permission. WebKit uses a nonpersistent data store. There is no persistent image cache to clear.")
                 }
+                Section("About") {
+                    LabeledContent("Version", value: AppVersion.current)
+                        .accessibilityIdentifier("appVersionRow")
+                }
             }
             .navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -214,9 +238,15 @@ enum FeedArticleMerger {
     static func merge(_ parsed: [ParsedArticle], into feed: Feed, sourceURL: URL, context: ModelContext) {
         let existing = Dictionary(feed.articles.map { ($0.guid, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set(existing.keys)
+        // Feeds list newest first. A new article is stamped just older than the article listed before it, so one
+        // at the top counts as newest, and one that retention trimmed and the feed still lists does not return
+        // ahead of the articles that were kept.
+        let now = Date()
+        var previousFetchedAt: Date?
         for item in parsed {
             let guid = item.guid ?? item.link ?? "\(sourceURL.absoluteString)-\(item.title)-\(item.publishedAt?.timeIntervalSince1970 ?? 0)"
             if let article = existing[guid] {
+                previousFetchedAt = article.fetchedAt
                 // Publishers correct posts after the fact; keep the stored copy current.
                 if article.title != item.title { article.title = item.title }
                 if article.summary != item.summary { article.summary = item.summary }
@@ -226,6 +256,8 @@ enum FeedArticleMerger {
             guard seen.insert(guid).inserted else { continue }
             let article = Article(guid: guid, title: item.title, link: item.link, summary: item.summary,
                                   contentHTML: item.contentHTML, publishedAt: item.publishedAt)
+            article.fetchedAt = previousFetchedAt.map { $0.addingTimeInterval(-0.001) } ?? now
+            previousFetchedAt = article.fetchedAt
             article.feed = feed
             context.insert(article)
         }

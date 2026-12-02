@@ -11,6 +11,9 @@ Pass -PythonExecutable to build with an interpreter other than the
 Windows project's .venv, for example:
     .\scripts\nuitka\onefile.ps1 -PythonExecutable C:\Python313\python.exe
 
+.PARAMETER SkipSigning
+Build without using the cloud certificate, for local tests and troubleshooting.
+
 .PARAMETER ResetRuntimeDefaults
 Rename the per-user data folder to a timestamped backup before building so the
 smoke test starts with no saved subscriptions or settings.
@@ -20,7 +23,8 @@ param(
     [string]$PythonExecutable = ".venv/Scripts/python.exe",
     [string]$OutputDirectory = "build/onefile",
     [string]$OutputFilename = "Plain RSS.exe",
-    [switch]$ResetRuntimeDefaults
+    [switch]$ResetRuntimeDefaults,
+    [switch]$SkipSigning
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,13 +32,24 @@ $projectTitle = "Plain RSS"
 Write-Host "Building $projectTitle (onefile)"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
-$pythonPath = Join-Path $repoRoot $PythonExecutable
+$pythonPath = if ([IO.Path]::IsPathRooted($PythonExecutable)) {
+    $PythonExecutable
+} else {
+    Join-Path $repoRoot $PythonExecutable
+}
 if (-not (Test-Path $pythonPath)) {
     throw "Python interpreter not found: $pythonPath"
 }
 
 Push-Location $repoRoot
 try {
+    Import-Module (Join-Path $PSScriptRoot 'ReleaseSigning.psm1') -ErrorAction Stop
+    $thumbprint = Get-ReleaseSigningThumbprint -PythonExecutable $pythonPath -SkipSigning:$SkipSigning
+    $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+    if ($thumbprint -and ([IO.Path]::GetFileName($OutputFilename) -ne $OutputFilename -or
+        [IO.Path]::GetExtension($OutputFilename) -ne '.exe')) {
+        throw 'OutputFilename must be an .exe filename without directories for a signed build.'
+    }
     & $pythonPath -c "import zstandard" 2>$null
     if ($LASTEXITCODE -ne 0) {
         # Compressed onefile builds need zstandard from Nuitka[onefile].
@@ -72,14 +87,20 @@ try {
         "--msvc=latest",
         "--output-filename=$OutputFilename",
         "--output-dir=$OutputDirectory",
-        "--assume-yes-for-downloads",
-        "plain_rss/main.py"
+        "--assume-yes-for-downloads"
     )
+    if ($thumbprint) {
+        $nuitkaArguments += '--enable-plugin=signtool', "--windows-certificate-sha1=$thumbprint"
+    }
+    $nuitkaArguments += 'plain_rss/main.py'
 
-    Write-Host "Output directory: $(Join-Path $repoRoot $OutputDirectory)"
+    Write-Host "Output directory: $outputPath"
     & $pythonPath @nuitkaArguments
     if ($LASTEXITCODE -ne 0) {
         throw "Nuitka failed with exit code $LASTEXITCODE."
+    }
+    if ($thumbprint) {
+        Assert-ReleaseSignature -Path (Join-Path $outputPath $OutputFilename) -Thumbprint $thumbprint
     }
 }
 finally {

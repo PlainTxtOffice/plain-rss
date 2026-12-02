@@ -2,6 +2,7 @@ package com.plaintxtoffice.plainrss
 
 import com.plaintxtoffice.plainrss.ui.FEEDBACK_ADDRESS
 import com.plaintxtoffice.plainrss.ui.feedbackEmailBody
+import com.plaintxtoffice.plainrss.ui.formatAppVersion
 import com.plaintxtoffice.plainrss.ui.formatDeviceSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,6 +18,11 @@ class FeedbackTest {
     manufacturer = "Google",
     model = "Pixel 9",
   )
+
+  @Test
+  fun formatAppVersion_showsNameAndCode() {
+    assertEquals("1.1.2 (4)", formatAppVersion("1.1.2", 4L))
+  }
 
   @Test
   fun formatDeviceSummary_listsAppAndroidAndDevice() {

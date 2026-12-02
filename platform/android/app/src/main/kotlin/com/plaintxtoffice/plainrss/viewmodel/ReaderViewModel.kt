@@ -24,8 +24,6 @@ import com.plaintxtoffice.plainrss.network.FeedFetcher
 import com.plaintxtoffice.plainrss.storage.InMemoryLibraryStore
 import com.plaintxtoffice.plainrss.storage.LibrarySnapshot
 import com.plaintxtoffice.plainrss.storage.LibraryStore
-import java.net.URI
-import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -309,24 +307,7 @@ class ReaderViewModel(
   }
 
   suspend fun addFeed(rawInput: String): String? {
-    var trimmed = rawInput.trim()
-    if (trimmed.isEmpty()) {
-      return "Enter a valid feed URL."
-    }
-    if (!trimmed.contains("://")) {
-      trimmed = "https://$trimmed"
-    }
-    val parsedUri =
-      try {
-        URI(trimmed)
-      } catch (_: Exception) {
-        return "Enter a valid feed URL."
-      }
-    val scheme = parsedUri.scheme?.lowercase(Locale.ROOT)
-    if ((scheme != "http" && scheme != "https") || parsedUri.host.isNullOrEmpty()) {
-      return "Enter a valid feed URL."
-    }
-    val normalizedUrl = parsedUri.toASCIIString()
+    val normalizedUrl = ReaderUrl.feedAddress(rawInput) ?: return "Enter a valid feed URL."
     val currentState = _uiState.value
     if (currentState.feeds.any { it.url == normalizedUrl }) {
       return "That feed is already added."
@@ -370,25 +351,40 @@ class ReaderViewModel(
     if (!state.preferences.refreshOnOpen || state.feeds.isEmpty() || state.isRefreshing) return
     val now = clock()
     if (now - state.preferences.lastAutoRefreshMillis <= AUTO_REFRESH_INTERVAL_MS) return
-    updatePreferences { it.copy(lastAutoRefreshMillis = now) }
-    performRefreshAll()
+    // Failures stay quiet here: nobody asked for this refresh, and a manual refresh shows them.
+    // The time is recorded only when a feed loaded, so opening the app offline tries again
+    // next time.
+    val loaded = performRefreshAll(showFailures = false) ?: return
+    if (loaded > 0) {
+      updatePreferences { it.copy(lastAutoRefreshMillis = now) }
+    }
   }
 
-  private suspend fun performRefreshAll() {
+  /** Refreshes every feed. Returns how many loaded, or null when a refresh was already running. */
+  private suspend fun performRefreshAll(showFailures: Boolean = true): Int? {
     val state = _uiState.value
-    if (state.isRefreshing || state.feeds.isEmpty()) return
+    if (state.isRefreshing || state.feeds.isEmpty()) return null
     _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
     try {
-      val failures = refreshFeedsList(_uiState.value.feeds)
-      if (failures.isNotEmpty()) {
-        _uiState.update { it.copy(errorMessage = failures.joinToString("\n")) }
+      val outcome = refreshFeedsList(_uiState.value.feeds)
+      if (showFailures && outcome.failures.isNotEmpty()) {
+        _uiState.update {
+          it.copy(errorMessage = ReaderLibrary.refreshFailureText(outcome.failures))
+        }
       }
+      return outcome.loaded
     } finally {
       _uiState.update { it.copy(isRefreshing = false) }
     }
   }
 
-  private suspend fun refreshFeedsList(feedsToRefresh: List<Feed>): List<String> = coroutineScope {
+  /**
+   * [failures] holds one "Title: reason" line per failed feed, and a line for a failed save;
+   * [loaded] counts the feeds that answered.
+   */
+  private class RefreshOutcome(val failures: List<String>, val loaded: Int)
+
+  private suspend fun refreshFeedsList(feedsToRefresh: List<Feed>): RefreshOutcome = coroutineScope {
     val semaphore = Semaphore(MAX_CONCURRENT_REFRESHES)
     val results = feedsToRefresh.map { feed ->
       async {
@@ -434,7 +430,11 @@ class ReaderViewModel(
       } catch (e: Exception) {
         e.message ?: "Couldn't save changes."
       }
-    results.filterNotNull() + listOfNotNull(saveFailure)
+    val failures = results.filterNotNull()
+    RefreshOutcome(
+      failures = failures + listOfNotNull(saveFailure),
+      loaded = results.size - failures.size,
+    )
   }
 
   /**
@@ -446,10 +446,20 @@ class ReaderViewModel(
     _uiState.update { state ->
       val existingFeed = state.feeds.firstOrNull { it.url == feedUrl }
       if (existingFeed == null && !createIfMissing) return@update state
+      // A feed imported from OPML arrives with the name it had in the other reader. If the
+      // publisher's name differs at the first download, the imported name was the user's
+      // choice and is kept.
+      val keepsImportedTitle =
+        existingFeed != null &&
+          existingFeed.lastFetchedAt == null &&
+          existingFeed.title != existingFeed.url &&
+          existingFeed.title != fetched.parsed.title
+      val hasCustomTitle = existingFeed?.hasCustomTitle == true || keepsImportedTitle
       val updatedFeed =
           existingFeed?.copy(
               // A name the user chose wins over the publisher's title.
-              title = if (existingFeed.hasCustomTitle) existingFeed.title else fetched.parsed.title,
+              title = if (hasCustomTitle) existingFeed.title else fetched.parsed.title,
+              hasCustomTitle = hasCustomTitle,
               lastFetchedAt = now,
               etag = fetched.etag,
               lastModified = fetched.lastModified,
@@ -656,7 +666,8 @@ class ReaderViewModel(
       var invalidCount = 0
 
       for ((title, url, folder) in importedFeeds) {
-        val allowedUrl = ReaderUrl.allowed(url)
+        // An http:// entry is stored as https://, the only kind the app loads.
+        val allowedUrl = if (url.contains("://")) ReaderUrl.feedAddress(url) else null
         if (allowedUrl == null) {
           invalidCount++
           continue
@@ -694,7 +705,7 @@ class ReaderViewModel(
         if (addedFeeds.isNotEmpty()) {
           _uiState.update { it.copy(isRefreshing = true) }
           try {
-            refreshFeedsList(addedFeeds)
+            refreshFeedsList(addedFeeds).failures
           } finally {
             _uiState.update { it.copy(isRefreshing = false) }
           }
@@ -784,6 +795,9 @@ class ReaderViewModel(
       // Read the state inside the lock: a save that starts later always writes
       // state at least as new as the save before it.
       val state = _uiState.value
+      // Before the library has loaded, the state is empty, and writing it would replace the
+      // saved library with nothing.
+      if (!state.isLoaded) return
       activeStore.save(
         LibrarySnapshot(
           feeds = state.feeds,

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import com.plaintxtoffice.plainrss.domain.FeedDiscovery
 import com.plaintxtoffice.plainrss.domain.ReaderUrl
 import com.plaintxtoffice.plainrss.domain.RssFeedParser
+import com.plaintxtoffice.plainrss.domain.YouTubeAddress
 import com.plaintxtoffice.plainrss.model.FeedException
 import com.plaintxtoffice.plainrss.model.FeedFetchResult
 import com.plaintxtoffice.plainrss.model.FetchedFeed
@@ -23,7 +24,7 @@ import androidx.core.graphics.scale
  * Identifies the app to feed and image servers. Many hosts answer the default
  * `Dalvik/...` agent with HTTP 403. It names only the app, never the device or user.
  */
-internal const val READER_USER_AGENT = "PlainRSS/1.0 (Android; +https://plaintxtoffice.com)"
+internal const val READER_USER_AGENT = "PlainRSS (Android; +https://plaintxtoffice.com)"
 
 private const val FEED_ACCEPT =
   "application/rss+xml, application/atom+xml, application/rdf+xml, " +
@@ -56,7 +57,8 @@ class HttpFeedFetcher : FeedFetcher {
         if (!etag.isNullOrEmpty()) put("If-None-Match", etag)
         if (!lastModified.isNullOrEmpty()) put("If-Modified-Since", lastModified)
       }
-      val response = download(url, headers)
+      // A feed stored with an http address is fetched over https.
+      val response = download(ReaderUrl.secured(url), headers)
       if (response.statusCode == HttpURLConnection.HTTP_NOT_MODIFIED) {
         return@withContext FeedFetchResult.NotModified
       }
@@ -75,22 +77,24 @@ class HttpFeedFetcher : FeedFetcher {
 
   override suspend fun fetchNew(url: String): Pair<String, FetchedFeed> =
     withContext(Dispatchers.IO) {
-      val firstResponse = download(url, emptyMap())
+      // A YouTube channel or playlist address that names its ID goes straight to that feed.
+      val secureUrl = ReaderUrl.secured(YouTubeAddress.feedUrl(url) ?: url)
+      val firstResponse = download(secureUrl, emptyMap())
       if (firstResponse.statusCode !in 200..299) {
         throw FeedException.ServerError(firstResponse.statusCode)
       }
 
       try {
         val parsed = RssFeedParser.parse(firstResponse.bytes)
-        return@withContext url to FetchedFeed(
+        return@withContext secureUrl to FetchedFeed(
           parsed = parsed,
           etag = firstResponse.etag,
           lastModified = firstResponse.lastModified,
         )
       } catch (_: Exception) {
         val discovered =
-          FeedDiscovery.feedUrl(firstResponse.bytes, firstResponse.finalUrl)
-        if (discovered == null || discovered == url) {
+          FeedDiscovery.feedUrl(firstResponse.bytes, firstResponse.finalUrl)?.let(ReaderUrl::secured)
+        if (discovered == null || discovered == secureUrl) {
           throw FeedException.NoFeedFound()
         }
         val secondResponse = download(discovered, emptyMap())
@@ -121,6 +125,7 @@ class HttpFeedFetcher : FeedFetcher {
     withContext(Dispatchers.IO) {
       var currentUrl =
         ReaderUrl.allowed(urlString) ?: throw FeedException.InvalidResponse()
+      if (!ReaderUrl.isSecure(currentUrl)) throw FeedException.InsecureConnection()
       var redirects = 0
 
       while (true) {
@@ -162,6 +167,8 @@ class HttpFeedFetcher : FeedFetcher {
             if (redirects > MAX_REDIRECTS) throw FeedException.InvalidResponse()
             val location = connection.getHeaderField("Location") ?: throw FeedException.InvalidResponse()
             currentUrl = ReaderUrl.allowed(location, currentUrl) ?: throw FeedException.InvalidResponse()
+            // A redirect down to plain http is not followed.
+            if (!ReaderUrl.isSecure(currentUrl)) throw FeedException.InsecureConnection()
             continue
           }
 
@@ -243,6 +250,7 @@ class HttpReaderImageFetcher : ReaderImageFetcher {
   override suspend fun fetchPng(url: String): ByteArray =
     withContext(Dispatchers.IO) {
       var currentUrl = ReaderUrl.allowed(url) ?: throw IOException("Unsupported image URL")
+      if (!ReaderUrl.isSecure(currentUrl)) throw IOException("Insecure image URL")
       var redirects = 0
 
       var rawBytes: ByteArray?
@@ -265,6 +273,7 @@ class HttpReaderImageFetcher : ReaderImageFetcher {
             if (redirects > MAX_IMAGE_REDIRECTS) throw IOException("Too many redirects")
             val location = connection.getHeaderField("Location") ?: throw IOException("Missing redirect")
             currentUrl = ReaderUrl.allowed(location, currentUrl) ?: throw IOException("Unsafe redirect")
+            if (!ReaderUrl.isSecure(currentUrl)) throw IOException("Insecure redirect")
             continue
           }
           if (code !in 200..299) {

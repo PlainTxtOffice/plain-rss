@@ -350,16 +350,7 @@ struct ContentView: View {
 
     /// Returns an error message to show, or nil on success.
     private func addFeed(from input: String) async -> String? {
-        var trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return "Enter a valid feed URL."
-        }
-
-        if !trimmed.contains("://") {
-            trimmed = "https://" + trimmed
-        }
-
-        guard let url = URL(string: trimmed), url.host() != nil else {
+        guard let url = FeedAddress.url(from: input) else {
             return "Enter a valid feed URL."
         }
 
@@ -375,6 +366,8 @@ struct ContentView: View {
 
         do {
             let (resolved, fetched) = try await FeedFetcher.fetchNew(url: url)
+            // Cancel in the Add Feed sheet means the feed is not wanted, even if it had already downloaded.
+            try Task.checkCancellation()
             if feeds.contains(where: { $0.url == resolved.absoluteString }) {
                 return "That feed is already added."
             }
@@ -419,6 +412,11 @@ struct ContentView: View {
             importSummary = "No feeds were found in that file."
             return
         }
+        // An automatic refresh can have started while the file was being read.
+        guard !isRefreshing else {
+            errorMessage = "Wait for the current refresh to finish, then try again."
+            return
+        }
 
         var knownURLs = Set(feeds.map(\.url))
         var createdFolders: [FeedFolder] = []
@@ -426,10 +424,8 @@ struct ContentView: View {
         var invalidCount = 0
 
         for imported in importedFeeds {
-            guard let url = URL(string: imported.url),
-                  let scheme = url.scheme?.lowercased(),
-                  scheme == "http" || scheme == "https",
-                  url.host() != nil else {
+            // An http:// entry is stored as https://, the only kind the app loads.
+            guard imported.url.contains("://"), let url = FeedAddress.url(from: imported.url) else {
                 invalidCount += 1
                 continue
             }
@@ -452,7 +448,7 @@ struct ContentView: View {
         var failures: [String] = []
         if !added.isEmpty {
             isRefreshing = true
-            failures = await refresh(added)
+            failures = await refresh(added).failures
             isRefreshing = false
         }
 
@@ -508,27 +504,46 @@ struct ContentView: View {
         })
     }
 
-    private func refreshAllFeeds() async {
-        guard !isRefreshing else { return }
+    /// Refreshes every feed. Returns how many loaded, or nil when another refresh was already running.
+    @discardableResult
+    private func refreshAllFeeds(showingFailures: Bool = true) async -> Int? {
+        guard !isRefreshing else { return nil }
         isRefreshing = true
         errorMessage = nil
         defer { isRefreshing = false }
 
-        let failures = await refresh(feeds)
-        if !failures.isEmpty {
-            errorMessage = failures.joined(separator: "\n")
+        let outcome = await refresh(feeds)
+        if showingFailures, !outcome.failures.isEmpty {
+            errorMessage = Self.refreshFailureText(outcome.failures)
         }
+        return outcome.loaded
     }
 
-    /// Refreshes the given feeds concurrently. Returns one "Title: reason" line per failure.
-    private func refresh(_ feedsToRefresh: [Feed]) async -> [String] {
+    /// The alert text for feeds that failed to refresh: the first few, then a count of the rest.
+    static func refreshFailureText(_ failures: [String]) -> String {
+        let shown = failures.prefix(5).joined(separator: "\n")
+        let rest = failures.count - 5
+        guard rest > 0 else { return shown }
+        return shown + "\n" + (rest == 1 ? "…and 1 more feed." : "…and \(rest) more feeds.")
+    }
+
+    /// Whether a refresh stopped because its task was cancelled, which is not a failure of the feed.
+    static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
+    }
+
+    /// Refreshes the given feeds concurrently. `failures` holds one "Title: reason" line per failed feed;
+    /// `loaded` counts the feeds that answered. A cancelled feed is in neither.
+    private func refresh(_ feedsToRefresh: [Feed]) async -> (failures: [String], loaded: Int) {
         let targets = feedsToRefresh.compactMap { feed in
             URL(string: feed.url).map { (id: feed.persistentModelID, title: feed.title, url: $0) }
         }
 
         var failures: [String] = []
+        var loaded = 0
         func record(_ result: (String, Error?)) {
-            if let error = result.1 { failures.append("\(result.0): \(friendlyMessage(for: error))") }
+            guard let error = result.1 else { loaded += 1; return }
+            if !Self.isCancellation(error) { failures.append("\(result.0): \(friendlyMessage(for: error))") }
         }
         // Bounded so a large OPML import doesn't open hundreds of connections at once.
         let maxConcurrent = 6
@@ -553,12 +568,13 @@ struct ContentView: View {
             }
             for await result in group { record(result) }
         }
-        return failures
+        return (failures, loaded)
     }
 
     private func refreshFeed(_ feed: Feed, at url: URL) async throws {
         let id = feed.persistentModelID
         let result = try await FeedFetcher.fetch(url: url, etag: feed.etag, lastModified: feed.lastModified)
+        try Task.checkCancellation()
         // A feed removed while its download was in flight is not added back.
         guard let feed = liveFeed(id) else { return }
         switch result {
@@ -582,6 +598,7 @@ struct ContentView: View {
     private func apply(_ fetched: FetchedFeed, url: URL, to existingFeed: Feed?) throws {
         let feed: Feed
         if let existing = existingFeed {
+            existing.keepImportedTitle(unlessItIs: fetched.parsed.title)
             existing.adoptPublisherTitle(fetched.parsed.title)
             feed = existing
         } else {
@@ -607,8 +624,11 @@ struct ContentView: View {
         guard refreshOnOpen, !feeds.isEmpty, !isRefreshing else { return }
         let now = Date().timeIntervalSince1970
         guard now - lastAutoRefresh > 15 * 60 else { return }
-        lastAutoRefresh = now
-        await refreshAllFeeds()
+        // Failures stay quiet here: nobody asked for this refresh, and pulling to refresh shows them.
+        // The time is recorded only when a feed loaded, so opening the app offline tries again next time.
+        if let loaded = await refreshAllFeeds(showingFailures: false), loaded > 0 {
+            lastAutoRefresh = now
+        }
     }
 
     private func renameFeed() {
@@ -729,6 +749,7 @@ struct AddFeedSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var urlText = ""
     @State private var isAdding = false
+    @State private var addTask: Task<Void, Never>?
     @State private var errorMessage: String?
     @FocusState private var isFieldFocused: Bool
 
@@ -764,7 +785,10 @@ struct AddFeedSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        addTask?.cancel()
+                        dismiss()
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if isAdding {
@@ -786,8 +810,10 @@ struct AddFeedSheet: View {
         isAdding = true
         errorMessage = nil
 
-        Task {
-            if let error = await onAdd(trimmedURL) {
+        addTask = Task {
+            let error = await onAdd(trimmedURL)
+            guard !Task.isCancelled else { return }
+            if let error {
                 errorMessage = error
                 isAdding = false
             } else {
@@ -807,11 +833,18 @@ struct ArticleDetailView: View {
     @State private var consentRequestedFor: PersistentIdentifier?
     @State private var showingImageNotice = false
 
-    private var originalURL: URL? { article.link.flatMap { ReaderURL.allowed($0) } }
+    /// When this article was opened. The relative date is worked out from it, so the text cannot change
+    /// while the article is on screen; a change would reload the reader and lose the reading position.
+    @State private var openedAt = Date()
+
+    /// A feed may give the article's address relative to its own.
+    private var originalURL: URL? {
+        article.link.flatMap { ReaderURL.allowed($0, relativeTo: article.feed.flatMap { URL(string: $0.url) }) }
+    }
     private var imagesAllowed: Bool { imagePermissionFor == article.persistentModelID }
     private var input: ReaderInput {
         ReaderInput(title: article.title,
-                    metadata: [article.feed?.title, (DateDisplay(rawValue: dateDisplay) ?? .automatic).text(article.publishedAt)].compactMap { $0 }.joined(separator: " · "),
+                    metadata: [article.feed?.title, (DateDisplay(rawValue: dateDisplay) ?? .automatic).text(article.publishedAt, now: openedAt)].compactMap { $0 }.joined(separator: " · "),
                     body: article.contentHTML ?? "<p>\(ReaderSanitizer.escaped(article.summary))</p>",
                     baseURL: originalURL ?? article.feed.flatMap { ReaderURL.allowed($0.url) },
                     allowsImages: imagesAllowed)
@@ -859,6 +892,9 @@ struct ArticleDetailView: View {
             article.isRead = true; imagePermissionFor = nil; consentRequestedFor = nil; showingImageNotice = false
         }
         .onChange(of: article.persistentModelID) { _, _ in
+            // The split view on iPad keeps this view when the selection changes, so onAppear runs only once.
+            article.isRead = true
+            openedAt = Date()
             imagePermissionFor = nil; consentRequestedFor = nil; showingImageNotice = false
         }
         .onChange(of: scenePhase) { _, phase in

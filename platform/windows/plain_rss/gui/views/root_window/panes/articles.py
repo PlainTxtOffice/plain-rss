@@ -24,6 +24,9 @@ from plain_rss.gui.views.root_window.dates import (
     format_published,
     publication_sort_key,
 )
+from plain_rss.gui.views.root_window.panes.article_rows import (
+    ArticleTitleDelegate,
+)
 
 _PUBLISHED_COLUMN = ARTICLE_COLUMNS.index("published")
 
@@ -38,6 +41,11 @@ class _ArticleItem(QTreeWidgetItem):
             article_list is not None
             and article_list.sortColumn() == _PUBLISHED_COLUMN
         ):
+            if article_list.property("unreadFirst"):
+                own = self.data(0, Qt.ItemDataRole.UserRole)
+                other_entry = other.data(0, Qt.ItemDataRole.UserRole)
+                if own.is_read != other_entry.is_read:
+                    return bool(own.is_read)
             published = self.data(
                 _PUBLISHED_COLUMN,
                 Qt.ItemDataRole.UserRole,
@@ -49,9 +57,24 @@ class _ArticleItem(QTreeWidgetItem):
             if (published is None or isinstance(published, str)) and (
                 other_published is None or isinstance(other_published, str)
             ):
+                if published is None or other_published is None:
+                    ascending = (
+                        article_list.header().sortIndicatorOrder()
+                        == Qt.SortOrder.AscendingOrder
+                    )
+                    return (
+                        other_published is None
+                        if ascending
+                        else published is None
+                    ) and published != other_published
                 return publication_sort_key(published) < publication_sort_key(
                     other_published,
                 )
+        if article_list is not None and article_list.sortColumn() == 0:
+            return (
+                self.data(0, Qt.ItemDataRole.UserRole).title.casefold()
+                < other.data(0, Qt.ItemDataRole.UserRole).title.casefold()
+            )
         return super().__lt__(other)
 
 
@@ -73,10 +96,11 @@ class ArticleListPane(QTreeWidget):
         self.setAccessibleName("Articles")
         self.setHeaderLabels(["Article", "Published"])
         self.setRootIsDecorated(False)
+        self.setItemDelegateForColumn(0, ArticleTitleDelegate(self))
         self.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows,
         )
-        self.setColumnWidth(0, 420)
+        self.setColumnWidth(0, 235)
         self.setSortingEnabled(True)
 
         article_header = self.header()
@@ -84,13 +108,15 @@ class ArticleListPane(QTreeWidget):
         article_header.setFirstSectionMovable(True)
         article_header.setSectionsClickable(True)
         article_header.setSortIndicatorShown(True)
-        self._apply_settings(article_list_settings)
+        self.apply_settings(article_list_settings)
         article_header.sectionMoved.connect(self._columns_moved)
         article_header.sortIndicatorChanged.connect(self._sort_changed)
 
     def set_entries(self, entries: tuple[FeedEntry, ...]) -> None:
         """Render the feed entries while retaining the selected article."""
+        blocker = QSignalBlocker(self)
         selected_entry = self.current_entry()
+        scroll_position = self.verticalScrollBar().value()
         self._entries = entries
         sorting_enabled = self.isSortingEnabled()
         self.setSortingEnabled(False)
@@ -108,8 +134,17 @@ class ArticleListPane(QTreeWidget):
             )
             item.setData(0, Qt.ItemDataRole.UserRole, entry)
             item.setData(1, Qt.ItemDataRole.UserRole, entry.published)
+            font = item.font(0)
+            font.setBold(not entry.is_read)
+            item.setFont(0, font)
+            if entry.starred:
+                item.setText(0, "★  " + entry.title)
+            item.setToolTip(0, entry.title + "\n" + entry.feed_title)
             self.addTopLevelItem(item)
-            if entry == selected_entry:
+            if selected_entry and (entry.feed_url, entry.guid) == (
+                selected_entry.feed_url,
+                selected_entry.guid,
+            ):
                 selected_item = item
         self.setSortingEnabled(sorting_enabled)
         if sorting_enabled:
@@ -119,6 +154,8 @@ class ArticleListPane(QTreeWidget):
             )
         if selected_item is not None:
             self.setCurrentItem(selected_item)
+            self.verticalScrollBar().setValue(scroll_position)
+        blocker.unblock()
 
     def set_date_display_format(
         self,
@@ -166,7 +203,7 @@ class ArticleListPane(QTreeWidget):
             sort_order=sort_order,
         )
 
-    def _apply_settings(self, settings: ArticleListSettings) -> None:
+    def apply_settings(self, settings: ArticleListSettings) -> None:
         """Apply saved layout and sort settings without emitting changes."""
         article_header = self.header()
         signal_blocker = QSignalBlocker(article_header)

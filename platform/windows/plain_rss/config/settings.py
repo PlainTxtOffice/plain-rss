@@ -8,16 +8,22 @@ import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Final, Literal
+from typing import Final, Literal, cast
 
 LOGGER = logging.getLogger(__name__)
 SETTINGS_SCHEMA_VERSION: Final = 1
 ARTICLE_COLUMNS: Final = ("article", "published")
+RETENTION_LIMITS = (50, 100, 200, 500, 1000)
+FEED_ORDERS = ("Title", "Unread count", "Recently refreshed")
 DATE_DISPLAY_FORMATS: Final = (
     "month_day_12_hour",
     "month_day_24_hour",
     "day_month_24_hour",
     "iso_24_hour",
+    "relative_then_date",
+    "relative",
+    "date",
+    "date_time",
 )
 type SortOrder = Literal["ascending", "descending"]
 type DateDisplayFormat = Literal[
@@ -25,6 +31,10 @@ type DateDisplayFormat = Literal[
     "month_day_24_hour",
     "day_month_24_hour",
     "iso_24_hour",
+    "relative_then_date",
+    "relative",
+    "date",
+    "date_time",
 ]
 
 
@@ -41,6 +51,11 @@ class ArticleListSettings:
 class ReaderSettings:
     """Store versioned user preferences for the RSS reader."""
 
+    last_auto_refresh: int = 0
+    retention: int = 200
+    refresh_on_open: bool = True
+    feed_order: str = "Title"
+    unread_first: bool = False
     schema_version: int = SETTINGS_SCHEMA_VERSION
     article_list: ArticleListSettings = field(
         default_factory=ArticleListSettings,
@@ -95,6 +110,17 @@ def _parse_settings(raw_settings: object) -> ReaderSettings:
         raw_article_list = {}
 
     return ReaderSettings(
+        last_auto_refresh=raw_settings["last_auto_refresh"]
+        if type(raw_settings.get("last_auto_refresh")) is int
+        else 0,
+        retention=raw_settings["retention"]
+        if raw_settings.get("retention") in RETENTION_LIMITS
+        else 200,
+        refresh_on_open=raw_settings.get("refresh_on_open") is not False,
+        unread_first=raw_settings.get("unread_first") is True,
+        feed_order=raw_settings["feed_order"]
+        if raw_settings.get("feed_order") in FEED_ORDERS
+        else "Title",
         article_list=ArticleListSettings(
             column_order=_normalize_column_order(
                 raw_article_list.get("column_order"),
@@ -148,6 +174,8 @@ def _normalize_sort_order(raw_order: object) -> SortOrder:
 
 def normalize_date_display_format(raw_format: object) -> DateDisplayFormat:
     """Return a supported user-facing publication date format."""
+    if raw_format in ("relative_then_date", "relative", "date", "date_time"):
+        return cast("DateDisplayFormat", raw_format)
     if raw_format == "month_day_12_hour":
         return "month_day_12_hour"
     if raw_format == "month_day_24_hour":

@@ -48,6 +48,16 @@ object ReaderLibrary {
         }
       }
 
+      // Undated articles rank by when the app first saw them, so a new one is never the
+      // first to be trimmed.
+      if (a.publishedAt == null && a.fetchedAt != b.fetchedAt) {
+        return@sortedWith if (order == ArticleOrder.OLDEST) {
+          a.fetchedAt.compareTo(b.fetchedAt)
+        } else {
+          b.fetchedAt.compareTo(a.fetchedAt)
+        }
+      }
+
       val leftKey = a.id
       val rightKey = b.id
       if (leftKey != rightKey) {
@@ -112,6 +122,10 @@ object ReaderLibrary {
     val byGuid = existingFeedArticles.associateBy { it.guid }.toMutableMap()
     val orderedGuids = existingFeedArticles.map { it.guid }.toMutableList()
     val seenInBatch = mutableSetOf<String>()
+    // Feeds list newest first. A new article is stamped just older than the article listed
+    // before it, so one at the top counts as newest, and one that retention trimmed and the
+    // feed still lists does not return ahead of the articles that were kept.
+    var previousFetchedAt: Long? = null
 
     for ((title, link, summary, contentHtml, publishedAt, guid1) in parsed) {
       val guid =
@@ -128,7 +142,10 @@ object ReaderLibrary {
           link = link ?: existing.link,
         )
         byGuid[guid] = updated
+        previousFetchedAt = existing.fetchedAt
       } else {
+        val fetchedAt = previousFetchedAt?.minus(1) ?: nowMillis
+        previousFetchedAt = fetchedAt
         orderedGuids.add(guid)
         byGuid[guid] = Article(
           guid = guid,
@@ -138,7 +155,7 @@ object ReaderLibrary {
           summary = summary,
           contentHtml = contentHtml,
           publishedAt = publishedAt,
-          fetchedAt = nowMillis,
+          fetchedAt = fetchedAt,
         )
       }
     }
@@ -214,6 +231,14 @@ object ReaderLibrary {
         else -> "${weeks}w"
       }
     return if (future) "in $unitText" else "$unitText ago"
+  }
+
+  /** The alert text for feeds that failed to refresh: the first few, then a count of the rest. */
+  fun refreshFailureText(failures: List<String>): String {
+    val shown = failures.take(5).joinToString("\n")
+    val rest = failures.size - 5
+    if (rest <= 0) return shown
+    return shown + "\n" + if (rest == 1) "…and 1 more feed." else "…and $rest more feeds."
   }
 
   fun importSummaryText(

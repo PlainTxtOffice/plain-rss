@@ -1,36 +1,33 @@
-"""Main window shell for the RSS reader."""
+"""Coordinate Windows library navigation, background refresh and reading."""
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
+from time import time
 from typing import TYPE_CHECKING, override
 
-from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QKeySequence
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
-    QHBoxLayout,
     QInputDialog,
     QMainWindow,
     QMessageBox,
-    QSplitter,
-    QStatusBar,
-    QStyle,
-    QToolBar,
-    QWidget,
 )
 
-from plain_rss.domains.feeds.rss import (
-    FeedFetcher,
-    ParsedFeed,
-    Subscription,
-    SubscriptionRepository,
-    is_web_url,
+from plain_rss.domains.feeds.addresses import subscription_address, web_address
+from plain_rss.domains.feeds.rss import Subscription
+from plain_rss.gui.events.subscription_refresh import SubscriptionRefresh
+from plain_rss.gui.views.root_window.layout import ReadingWorkspace
+from plain_rss.gui.views.root_window.library_dialogs import (
+    LibraryDialogs,
+    confirm,
 )
-from plain_rss.gui.events.feed_loader import FeedRefresh
-from plain_rss.gui.feedback import add_feedback_action
+from plain_rss.gui.views.root_window.menus import ReaderMenus
 from plain_rss.gui.views.root_window.panes.articles import ArticleListPane
 from plain_rss.gui.views.root_window.panes.preview import ArticlePreviewPane
 from plain_rss.gui.views.root_window.panes.subscriptions import (
@@ -39,440 +36,490 @@ from plain_rss.gui.views.root_window.panes.subscriptions import (
 from plain_rss.gui.views.settings.settings_dialog import SettingsDialog
 
 if TYPE_CHECKING:
-    from plain_rss.config.settings import ReaderSettings, SettingsRepository
+    from collections.abc import Callable
 
-SETTINGS_WRITE_DELAY_MILLISECONDS = 250
-APP_NAME = "Plain RSS"
-DISTRIBUTION = "plain-rss"
+    from plain_rss.config.settings import ReaderSettings, SettingsRepository
+    from plain_rss.domains.feeds.opml import ImportResult
+    from plain_rss.domains.feeds.rss import (
+        FeedEntry,
+        FeedFetcher,
+        SubscriptionRepository,
+    )
+    from plain_rss.domains.library.reader import Library
+
+AUTO_REFRESH_SECONDS = 15 * 60
 
 
 class RootWindow(QMainWindow):
-    """Coordinate subscriptions, articles, and previews in one window."""
+    """Keep window state separate from the transactional reader library."""
 
     def __init__(
         self,
         subscription_repository: SubscriptionRepository,
         settings_repository: SettingsRepository,
         feed_service: FeedFetcher,
+        library: Library,
     ) -> None:
-        """Create the main reader window."""
+        """Open the three-pane workspace on the saved offline library."""
         super().__init__()
         self._subscription_repository = subscription_repository
         self._settings_repository = settings_repository
-        self._feed_service = feed_service
-        self._subscriptions = self._subscription_repository.load()
-        self._settings = self._settings_repository.load()
-        self._feeds_by_url: dict[str, ParsedFeed] = {}
-        self._feed_refresh: FeedRefresh | None = None
-        self._pending_subscriptions: list[Subscription] = []
+        self.library = library
+        self.dialogs = LibraryDialogs(self, library)
+        self._settings = settings_repository.load()
+        self.downloads = SubscriptionRefresh(library, feed_service, self)
+        self.downloads.retention = self._settings.retention
+        self.downloads.started.connect(self._started)
+        self.downloads.updated.connect(self._updated)
+        self.downloads.finished.connect(self._finished)
+        self._import_result: ImportResult | None = None
         self._close_requested = False
+        self._entry: FeedEntry | None = None
         self._settings_save_timer = QTimer(self)
         self._settings_save_timer.setSingleShot(True)
-        self._settings_save_timer.timeout.connect(
-            self._save_article_list_settings,
-        )
-
+        self._settings_save_timer.timeout.connect(self._save_layout)
         self.setWindowTitle("Plain RSS")
-        self.resize(1200, 720)
-        self._create_actions()
-        self._create_widgets()
-        self._create_menu_bar()
-        self._create_tool_bar()
-        self.setStatusBar(QStatusBar(self))
-        self.statusBar().showMessage("Add a feed URL to begin.")
-        self._render_subscriptions()
-
-    def _create_actions(self) -> None:
-        """Create reusable application actions."""
-        self._add_action = QAction("Add feed", self)
-        self._add_action.setShortcut(QKeySequence.StandardKey.New)
-        self._add_action.setToolTip("Add a feed URL")
-        self._add_action.triggered.connect(self._add_feed)
-
-        reload_icon = self.style().standardIcon(
-            QStyle.StandardPixmap.SP_BrowserReload,
-        )
-        self._refresh_action = QAction(reload_icon, "Refresh", self)
-        self._refresh_action.setShortcut(QKeySequence.StandardKey.Refresh)
-        self._refresh_action.setToolTip("Refresh all feeds")
-        self._refresh_action.triggered.connect(self.refresh_feeds)
-
-        self._remove_action = QAction("Remove feed", self)
-        self._remove_action.setShortcut(QKeySequence.StandardKey.Delete)
-        self._remove_action.setToolTip("Remove the selected feed")
-        self._remove_action.triggered.connect(self._remove_selected_feed)
-
-        open_icon = self.style().standardIcon(
-            QStyle.StandardPixmap.SP_DialogOpenButton,
-        )
-        self._open_action = QAction(open_icon, "Open article", self)
-        self._open_action.setShortcut(QKeySequence.StandardKey.Open)
-        self._open_action.setToolTip(
-            "Open the selected article in your browser",
-        )
-        self._open_action.triggered.connect(self._open_selected_article)
-
-        self._settings_action = QAction("Settings...", self)
-        self._settings_action.setToolTip("Choose reader display preferences")
-        self._settings_action.triggered.connect(self._show_settings)
-
-        self._quit_action = QAction("Quit", self)
-        self._quit_action.setShortcut(QKeySequence.StandardKey.Quit)
-        self._quit_action.setToolTip("Close Plain RSS")
-        self._quit_action.triggered.connect(self.close)
-
-        self._export_action = QAction("Export JSON...", self)
-        self._export_action.setToolTip("Export subscriptions as a JSON file")
-        self._export_action.triggered.connect(self._export_subscriptions)
-
-        self._about_action = QAction("About Plain RSS", self)
-        self._about_action.triggered.connect(self._show_about)
-
-    def _create_widgets(self) -> None:
-        """Create and connect the reader's three main panes."""
+        self.resize(1220, 760)
         self._subscriptions_pane = SubscriptionListPane()
-        self._subscriptions_pane.currentItemChanged.connect(
-            self._subscription_selected,
-        )
-
         self._articles_pane = ArticleListPane(
-            self._settings.article_list,
-            self._settings.date_display_format,
+            self._settings.article_list, self._settings.date_display_format
         )
-        self._articles_pane.currentItemChanged.connect(self._article_selected)
-        self._articles_pane.preferences_changed.connect(
-            self._schedule_article_list_settings_save,
-        )
-
         self._preview_pane = ArticlePreviewPane(
-            self._settings.date_display_format,
+            self._settings.date_display_format
+        )
+        self.menus = ReaderMenus(self)
+        self._bind_commands()
+        self.workspace = ReadingWorkspace(
+            self._subscriptions_pane,
+            self._articles_pane,
+            self._preview_pane,
+            (self.menus.add, self.menus.refresh, self.menus.import_opml),
+            [self.menus.toggle_read, self.menus.star, self.menus.images],
+        )
+        self.setCentralWidget(self.workspace)
+        self._subscriptions_pane.currentItemChanged.connect(self._scope_changed)
+        self._articles_pane.currentItemChanged.connect(self._select_article)
+        self._articles_pane.itemClicked.connect(self._reopen_unread)
+        self._articles_pane.preferences_changed.connect(self._layout_changed)
+        self.workspace.search.textChanged.connect(self._scope_changed)
+        self._render()
+        self.statusBar().showMessage(
+            "Ready"
+            if self.library.feeds()
+            else "Add a feed or import subscriptions from the File menu."
         )
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(self._subscriptions_pane)
-        splitter.addWidget(self._articles_pane)
-        splitter.addWidget(self._preview_pane)
-        splitter.setSizes([220, 500, 480])
+    def _run(self, callback: Callable[[], object]) -> None:
+        """Keep failed library writes visible and restore committed state."""
+        try:
+            callback()
+        except (OSError, sqlite3.Error) as error:
+            QMessageBox.warning(self, "Library operation failed", str(error))
 
-        central_widget = QWidget()
-        layout = QHBoxLayout(central_widget)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.addWidget(splitter)
-        self.setCentralWidget(central_widget)
+    def _bind_commands(self) -> None:
+        """Route menu and toolbar actions to their reading workflows."""
+        commands: dict[QAction, Callable[[], object]] = {
+            self.menus.import_opml: self._import_opml,
+            self.menus.export_opml: self.dialogs.export_opml,
+            self.menus.export_json: self._export_json,
+            self.menus.settings: self._show_settings,
+            self.menus.add: self._add_feed,
+            self.menus.refresh: self.refresh_feeds,
+            self.menus.rename: lambda: self._edit_feed("rename"),
+            self.menus.move: lambda: self._edit_feed("move"),
+            self.menus.remove: lambda: self._edit_feed("remove"),
+            self.menus.new_folder: lambda: self._edit_folder("new"),
+            self.menus.rename_folder: lambda: self._edit_folder("rename"),
+            self.menus.remove_folder: lambda: self._edit_folder("remove"),
+            self.menus.open: self._open_selected_article,
+            self.menus.toggle_read: self._toggle_read,
+            self.menus.star: self._toggle_star,
+            self.menus.images: self._toggle_images,
+            self.menus.mark_all: self._mark_visible,
+            self.menus.search: self._focus_search,
+            self.menus.privacy: self._privacy,
+        }
+        for action, callback in commands.items():
+            action.triggered.connect(partial(self._run, callback))
 
-    def _create_menu_bar(self) -> None:
-        """Create the application's compact menu bar."""
-        file_menu = self.menuBar().addMenu("File")
-        file_menu.addAction(self._settings_action)
-        file_menu.addSeparator()
-        file_menu.addAction(self._export_action)
-        file_menu.addSeparator()
-        file_menu.addAction(self._quit_action)
+    def _render(self, scope: str | None = None) -> None:
+        """Update counts and results while preserving an open article."""
+        feeds = self.library.feeds(self._settings.feed_order)
+        self._subscriptions_pane.render_scopes(
+            feeds,
+            self.library.folders(),
+            scope or self._subscriptions_pane.scope(),
+        )
+        scope = self._subscriptions_pane.scope()
+        self.workspace.title.setText(self._subscriptions_pane.label())
+        self._visible = self.library.entries(
+            scope, self.workspace.search.text()
+        )
+        self._articles_pane.setProperty(
+            "unreadFirst", self._settings.unread_first
+        )
+        self._articles_pane.set_entries(self._visible)
+        self.workspace.show_results(len(self._visible), subscribed=bool(feeds))
+        self.menus.mark_all.setEnabled(
+            any(not e.is_read for e in self._visible)
+        )
+        for action in (self.menus.rename, self.menus.move, self.menus.remove):
+            action.setEnabled(
+                any(f.url == scope for f in feeds)
+                and self.downloads.thread_task is None
+            )
+        for action in (self.menus.rename_folder, self.menus.remove_folder):
+            action.setEnabled(scope.startswith("folder:"))
+        if self._entry:
+            self._preview_pane.display_entry(self._entry)
+        else:
+            self._preview_pane.clear_preview()
+        self._reader_actions()
 
-        feeds_menu = self.menuBar().addMenu("Feeds")
-        feeds_menu.addAction(self._add_action)
-        feeds_menu.addAction(self._refresh_action)
-        feeds_menu.addSeparator()
-        feeds_menu.addAction(self._remove_action)
+    def _scope_changed(self) -> None:
+        """Leave the previous reader when navigating or searching."""
+        self._entry = None
+        self._render()
 
-        article_menu = self.menuBar().addMenu("Article")
-        article_menu.addAction(self._open_action)
+    def _reader_actions(self) -> None:
+        """Reflect read, starred and image permission state in all controls."""
+        e = self._entry
+        for action in (self.menus.toggle_read, self.menus.star):
+            action.setEnabled(e is not None)
+        self.menus.open.setEnabled(bool(e and e.link))
+        self.menus.images.setEnabled(bool(e and e.images))
+        self.menus.toggle_read.setText(
+            "Mark unread" if e and e.is_read else "Mark read"
+        )
+        self.menus.star.setText("Unstar" if e and e.starred else "Star")
+        self.menus.images.setText(
+            "Hide images"
+            if self._preview_pane.images_allowed()
+            else "Load images"
+        )
 
-        help_menu = self.menuBar().addMenu("Help")
-        add_feedback_action(help_menu, self, APP_NAME, DISTRIBUTION)
-        help_menu.addSeparator()
-        help_menu.addAction(self._about_action)
+    def _reopen_unread(self) -> None:
+        """Reopen a selected article after it was explicitly marked unread."""
+        entry = self._articles_pane.current_entry()
+        if entry and (not self._entry or not self._entry.is_read):
+            self._select_article()
 
-    def _create_tool_bar(self) -> None:
-        """Create quick-access controls for common reader actions."""
-        tool_bar = QToolBar("Reader tools", self)
-        tool_bar.setMovable(False)
-        tool_bar.addAction(self._add_action)
-        tool_bar.addAction(self._refresh_action)
-        tool_bar.addAction(self._remove_action)
-        tool_bar.addAction(self._open_action)
-        self.addToolBar(tool_bar)
+    def _select_article(self) -> None:
+        """Open the selected article and record the read transition."""
+        entry = self._articles_pane.current_entry()
+        if entry is None:
+            return
+        self._entry = entry
+        if not entry.is_read:
+            self._run(lambda: self._set_read(read=True))
+        else:
+            self._preview_pane.display_entry(entry)
+            self._reader_actions()
+
+    def _set_read(self, *, read: bool) -> None:
+        """Save the read flag and refresh collection counts."""
+        if self._entry:
+            self.library.mark([self._entry], read=read)
+            self._entry = replace(self._entry, is_read=read)
+            self._render()
+
+    def _toggle_read(self) -> None:
+        """Toggle the open article's read flag."""
+        if self._entry:
+            self._set_read(read=not self._entry.is_read)
+
+    def _toggle_star(self) -> None:
+        """Toggle the open article's star."""
+        if self._entry:
+            self.library.mark([self._entry], star=not self._entry.starred)
+            self._entry = replace(self._entry, starred=not self._entry.starred)
+            self._render()
+
+    def _mark_visible(self) -> None:
+        """Mark only the articles matching the current collection and query."""
+        if confirm(
+            self,
+            "Mark visible articles as read?",
+            f"Mark the {len(self._visible)} displayed articles as read?",
+        ):
+            self.library.mark(self._visible, read=True)
+            if self._entry in self._visible:
+                self._entry = replace(self._entry, is_read=True)
+            self._render()
+
+    def _toggle_images(self) -> None:
+        """Update image permission and its action label."""
+        self._preview_pane.toggle_images()
+        self._reader_actions()
+
+    def backgrounded(self) -> None:
+        """Revoke remote image access on leaving the application."""
+        self._preview_pane.hide_images()
+        self._reader_actions()
+
+    def _open_selected_article(self) -> None:
+        """Open the chosen article's source URL with the system browser."""
+        entry = (
+            getattr(self, "_entry", None) or self._articles_pane.current_entry()
+        )
+        if entry and web_address(entry.link):
+            QDesktopServices.openUrl(QUrl(entry.link))
 
     def _add_feed(self) -> None:
-        """Validate, save, and start loading a new subscription."""
-        url, accepted = QInputDialog.getText(
+        """Subscribe only after a successful feed download or discovery."""
+        value, accepted = QInputDialog.getText(
+            self, "Add feed", "Feed, website or YouTube address"
+        )
+        if accepted:
+            url = subscription_address(value)
+            if not url:
+                QMessageBox.warning(
+                    self, "Add feed", "Enter a valid feed or website address."
+                )
+            elif any(f.url == url for f in self.library.feeds()):
+                QMessageBox.information(
+                    self, "Add feed", "That feed is already subscribed."
+                )
+            else:
+                self.downloads.start((Subscription(url, url),), adding=True)
+
+    def _edit_feed(self, command: str) -> None:
+        """Apply the selected feed operation."""
+        feed = next(
+            (
+                f
+                for f in self.library.feeds()
+                if f.url == self._subscriptions_pane.scope()
+            ),
+            None,
+        )
+        if not feed:
+            return
+        if command == "rename":
+            self.dialogs.rename(feed)
+        elif command == "move":
+            self.dialogs.move(feed)
+        elif confirm(
             self,
-            "Add feed",
-            "Feed URL:",
-        )
-        url = url.strip()
-        if not accepted:
-            return
-        if not is_web_url(url):
-            QMessageBox.warning(
+            "Remove feed?",
+            f"Remove {feed.title} and all its saved articles, including stars?",
+        ):
+            self.library.remove_feed(feed.url)
+        self._entry = None
+        self._render(feed.url)
+
+    def _edit_folder(self, command: str) -> None:
+        """Organize folders while preserving feeds on folder removal."""
+        name = self._subscriptions_pane.scope().removeprefix("folder:")
+        if command == "remove":
+            if not confirm(
                 self,
-                "Add feed",
-                "Enter a complete http:// or https:// feed URL.",
-            )
-            return
-        if any(subscription.url == url for subscription in self._subscriptions):
-            QMessageBox.information(
-                self,
-                "Add feed",
-                "That feed is already subscribed.",
-            )
-            return
+                "Remove folder?",
+                f"Move the feeds in {name} to Unfiled and remove the folder?",
+            ):
+                return
+            self.library.remove_folder(name)
+            name = ""
+        else:
+            name = self.dialogs.folder(name if command == "rename" else "")
+        if name or command == "remove":
+            self._entry = None
+            self._render(f"folder:{name}" if name else "unfiled")
 
-        self._subscriptions.append(Subscription(title=url, url=url))
-        self._save_subscriptions()
-        self._render_subscriptions(selected_url=url)
-        self._start_refresh((self._subscriptions[-1],))
-
-    def _show_settings(self) -> None:
-        """Let the reader choose a persistent date-display preference."""
-        dialog = SettingsDialog(self._settings.date_display_format)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-
-        updated_settings = replace(
-            self._settings,
-            date_display_format=dialog.date_display_format(),
-        )
-        if updated_settings == self._settings:
-            return
-        if not self._save_settings(updated_settings):
-            return
-
-        self._articles_pane.set_date_display_format(
-            updated_settings.date_display_format,
-        )
-        self._preview_pane.set_date_display_format(
-            updated_settings.date_display_format,
-        )
-
-    def _show_about(self) -> None:
-        """Show basic application information."""
-        QMessageBox.about(
-            self,
-            "About Plain RSS",
-            "Plain RSS\nA lightweight Windows RSS and Atom reader.",
-        )
-
-    def _export_subscriptions(self) -> None:
-        """Write subscriptions to a user-selected JSON export file."""
-        selected_path, _selected_filter = QFileDialog.getSaveFileName(
+    def _export_json(self) -> None:
+        """Retain the Windows title and URL JSON exchange format."""
+        path, _filter = QFileDialog.getSaveFileName(
             self,
             "Export subscriptions",
             "subscriptions.json",
             "JSON files (*.json)",
         )
-        if not selected_path:
-            return
-
-        export_path = Path(selected_path).with_suffix(".json")
-        try:
+        if path:
             self._subscription_repository.write_export(
-                export_path,
-                self._subscriptions,
+                Path(path),
+                [Subscription(f.title, f.url) for f in self.library.feeds()],
             )
-        except OSError as error:
-            QMessageBox.critical(
+            self.statusBar().showMessage(f"Exported subscriptions to {path}.")
+
+    def _import_opml(self) -> None:
+        """Refresh only the subscriptions newly added from OPML."""
+        self.downloads.failures.clear()
+        self._import_result = self.dialogs.read_import()
+        if self._import_result is not None:
+            urls = {f.url for f in self._import_result.feeds}
+            self._render()
+            if urls:
+                self.downloads.start(
+                    tuple(f for f in self.library.feeds() if f.url in urls)
+                )
+            else:
+                self._report_import()
+
+    def _report_import(self) -> None:
+        """Present separate counts for saved feeds and failed downloads."""
+        result = self._import_result
+        self._import_result = None
+        if result is not None:
+            QMessageBox.information(
                 self,
-                "Export subscriptions",
-                f"Could not write {export_path}: {error}",
+                "Import complete",
+                f"Added {len(result.feeds)} · Duplicates {result.duplicates} "
+                f"· Invalid {result.invalid} "
+                f"· Refresh failures {len(self.downloads.failures)}",
             )
-            return
-        self.statusBar().showMessage(
-            f"Exported subscriptions to {export_path}.",
-        )
 
-    def _remove_selected_feed(self) -> None:
-        """Remove the selected subscription and its loaded articles."""
-        subscription = self._selected_subscription()
-        if subscription is None:
+    def refresh_if_stale(self) -> None:
+        """Throttle foreground attempts, including failed downloads."""
+        if (
+            not self._settings.refresh_on_open
+            or self.downloads.thread_task is not None
+        ):
             return
-
-        self._subscriptions.remove(subscription)
-        self._feeds_by_url.pop(subscription.url, None)
-        self._save_subscriptions()
-        self._render_subscriptions()
-        self._articles_pane.set_entries(())
-        self._preview_pane.clear_preview()
-        self.statusBar().showMessage(f"Removed {subscription.title}.")
+        now = int(time())
+        elapsed = now - self._settings.last_auto_refresh
+        if (
+            elapsed < 0 or elapsed >= AUTO_REFRESH_SECONDS
+        ) and self.library.feeds():
+            self._save_settings(replace(self._settings, last_auto_refresh=now))
+            self.refresh_feeds()
 
     def refresh_feeds(self) -> None:
-        """Refresh every subscribed feed."""
-        self._start_refresh(tuple(self._subscriptions))
+        """Refresh all subscriptions on a background thread."""
+        if self.downloads.thread_task is None:
+            feeds = self.library.feeds()
+            if feeds:
+                self.downloads.start(tuple(feeds))
 
-    def _start_refresh(self, subscriptions: tuple[Subscription, ...]) -> None:
-        """Start one background refresh if no refresh is already active."""
-        if self._feed_refresh is not None:
-            self._queue_refresh(subscriptions)
-            self.statusBar().showMessage("Refresh queued.")
-            return
-        if not subscriptions:
-            self.statusBar().showMessage("Add a feed URL before refreshing.")
-            return
-
-        self._refresh_action.setEnabled(False)
-        self._feed_refresh = FeedRefresh(
-            subscriptions,
-            self._feed_service,
+    def _started(self) -> None:
+        """Display the current network operation without blocking reading."""
+        self._busy(busy=True)
+        self.statusBar().showMessage(
+            "Finding feed…"
+            if self.downloads.adding
+            else "Refreshing subscriptions…"
         )
-        self._feed_refresh.feed_loaded.connect(self._feed_loaded)
-        self._feed_refresh.feed_failed.connect(self._feed_failed)
-        self._feed_refresh.finished.connect(self._refresh_finished)
-        self._feed_refresh.start()
-        self.statusBar().showMessage("Refreshing feeds...")
 
-    def _queue_refresh(self, subscriptions: tuple[Subscription, ...]) -> None:
-        """Remember feed requests that arrive during an active refresh."""
-        pending_urls = {
-            subscription.url for subscription in self._pending_subscriptions
-        }
-        for subscription in subscriptions:
-            if subscription.url not in pending_urls:
-                self._pending_subscriptions.append(subscription)
-                pending_urls.add(subscription.url)
-
-    def _feed_loaded(self, url: str, parsed_feed: ParsedFeed) -> None:
-        """Store a refreshed feed and update its visible title."""
-        self._feeds_by_url[url] = parsed_feed
-        subscription = next(
-            (item for item in self._subscriptions if item.url == url),
-            None,
-        )
-        if subscription is None:
-            return
-        if subscription.title == url and parsed_feed.title:
-            position = self._subscriptions.index(subscription)
-            self._subscriptions[position] = Subscription(
-                title=parsed_feed.title,
-                url=url,
-            )
-            self._save_subscriptions()
-            self._render_subscriptions(selected_url=url)
-        selected_subscription = self._selected_subscription()
-        if (
-            selected_subscription is not None
-            and selected_subscription.url == url
+    def _busy(self, *, busy: bool) -> None:
+        """Prevent conflicting feed edits while a request is in flight."""
+        for action in (
+            self.menus.refresh,
+            self.menus.add,
+            self.menus.import_opml,
         ):
-            self._render_articles(url)
+            action.setEnabled(not busy)
+        self._render()
 
-    def _feed_failed(self, _url: str, error_message: str) -> None:
-        """Display a concise feed failure without interrupting other feeds."""
-        self.statusBar().showMessage(error_message, 10_000)
+    def _updated(self, url: str) -> None:
+        """Refresh an open article after its feed has been committed."""
+        if self._entry and self._entry.feed_url == url:
+            guid = self._entry.guid
+            self._entry = next(
+                (e for e in self.library.entries(url, "") if e.guid == guid),
+                None,
+            )
+        if self.downloads.adding:
+            self._entry = None
+        self._render(url if self.downloads.adding else None)
 
-    def _refresh_finished(self) -> None:
-        """Restore the interface after the refresh thread completes."""
-        feed_refresh = self._feed_refresh
-        self._feed_refresh = None
-        self._refresh_action.setEnabled(True)
-        if feed_refresh is not None:
-            feed_refresh.deleteLater()
+    def _finished(self) -> None:
+        """Report completion or finish a pending window close."""
         if self._close_requested:
             self.close()
             return
-
-        pending_subscriptions = tuple(self._pending_subscriptions)
-        self._pending_subscriptions.clear()
-        if pending_subscriptions:
-            self._start_refresh(pending_subscriptions)
-            return
-        self.statusBar().showMessage("Feed refresh complete.")
-
-    def _render_subscriptions(self, selected_url: str | None = None) -> None:
-        """Render saved subscriptions and retain selected feed when possible."""
-        selected_url = selected_url or self._subscriptions_pane.selected_url()
-        selected_item = self._subscriptions_pane.render_subscriptions(
-            self._subscriptions,
-            selected_url,
+        self._busy(busy=False)
+        self.statusBar().showMessage(
+            self.downloads.failures[0]
+            if self.downloads.failures
+            else "Refresh complete."
         )
-        if selected_item is not None:
-            self._subscription_selected(selected_item, None)
+        if self._import_result:
+            self._report_import()
+        elif self.downloads.adding and self.downloads.failures:
+            QMessageBox.warning(self, "Add feed", self.downloads.failures[0])
 
-    def _subscription_selected(
-        self,
-        current: object,
-        _previous: object,
-    ) -> None:
-        """Show articles for the newly selected subscription."""
-        url = self._subscriptions_pane.selected_url()
-        if current is not None and url is not None:
-            self._render_articles(url)
+    def _layout_changed(self) -> None:
+        """Save header choices after the user's interaction settles."""
+        self._settings_save_timer.start(250)
 
-    def _render_articles(self, url: str) -> None:
-        """Display entries currently loaded for a subscription."""
-        parsed_feed = self._feeds_by_url.get(url)
-        if parsed_feed is None:
-            self._articles_pane.set_entries(())
-            return
-        self._articles_pane.set_entries(parsed_feed.entries)
-
-    def _article_selected(
-        self,
-        current: object,
-        _previous: object,
-    ) -> None:
-        """Render the chosen article in the preview pane."""
-        if current is None:
-            self._preview_pane.clear_preview()
-            return
-        entry = self._articles_pane.current_entry()
-        if entry is not None:
-            self._preview_pane.display_entry(entry)
-
-    def _open_selected_article(self) -> None:
-        """Open the chosen article's source URL with the system browser."""
-        entry = self._articles_pane.current_entry()
-        if entry is not None and entry.link:
-            QDesktopServices.openUrl(QUrl(entry.link))
-
-    def _selected_subscription(self) -> Subscription | None:
-        """Return the subscription currently selected in the left pane."""
-        url = self._subscriptions_pane.selected_url()
-        return next(
-            (item for item in self._subscriptions if item.url == url),
-            None,
-        )
-
-    def _save_subscriptions(self) -> None:
-        """Persist the current subscriptions."""
-        self._subscription_repository.save(self._subscriptions)
-
-    def _save_article_list_settings(self) -> None:
-        """Persist the Article list pane's layout preferences."""
+    def _save_layout(self) -> None:
+        """Save header order and sorting preferences."""
+        layout = self._articles_pane.article_list_settings()
+        original = self._settings.article_list
+        unread = self._settings.unread_first and (
+            original.sort_column,
+            original.sort_order,
+        ) == (layout.sort_column, layout.sort_order)
         self._save_settings(
-            replace(
-                self._settings,
-                article_list=self._articles_pane.article_list_settings(),
-            ),
+            replace(self._settings, article_list=layout, unread_first=unread)
         )
-
-    def _schedule_article_list_settings_save(self) -> None:
-        """Delay layout persistence until a header drag has settled."""
-        self._settings_save_timer.start(SETTINGS_WRITE_DELAY_MILLISECONDS)
+        self._articles_pane.setProperty("unreadFirst", unread)
+        self._render()
 
     def _save_settings(self, settings: ReaderSettings) -> bool:
-        """Persist reader preferences and report a recoverable failure."""
+        """Report write errors and retain the previously saved preferences."""
         try:
             self._settings_repository.save(settings)
-        except OSError:
-            self.statusBar().showMessage(
-                "Could not save display settings.",
-                10_000,
-            )
+        except OSError as error:
+            self.statusBar().showMessage(f"Could not save settings: {error}")
             return False
         self._settings = settings
+        self.downloads.retention = settings.retention
         return True
+
+    def _show_settings(self) -> None:
+        """Apply preferences and ask before removing old articles."""
+        if self._settings_save_timer.isActive():
+            self._settings_save_timer.stop()
+            self._save_layout()
+        dialog = SettingsDialog(self._settings, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        settings = dialog.settings()
+        if not self._save_settings(settings):
+            return
+        if dialog.apply_existing and confirm(
+            self,
+            "Delete excess unstarred articles?",
+            f"Keep {settings.retention} unstarred articles per feed plus "
+            "every star. Older unstarred articles will be permanently deleted.",
+        ):
+            self.library.apply_limit(settings.retention)
+            self._entry = None
+        self._articles_pane.apply_settings(settings.article_list)
+        self._articles_pane.set_date_display_format(
+            settings.date_display_format
+        )
+        self._preview_pane.set_date_display_format(settings.date_display_format)
+        self._render()
+
+    def _focus_search(self) -> None:
+        """Select the search field from its menu shortcut."""
+        self.workspace.search.setFocus()
+
+    def _privacy(self) -> None:
+        """Explain storage, remote requests and image consent."""
+        QMessageBox.information(
+            self,
+            "Privacy",
+            "Your subscriptions, folders, articles and reading history "
+            "stay in your Windows library. Refreshing contacts feed "
+            "publishers. Reader images are off by default. Allowing "
+            "images contacts external servers and shares your IP "
+            "address. Leaving the article or app clears image "
+            "permission. Article and attachment links open outside "
+            "Plain RSS.",
+        )
 
     @override
     def closeEvent(self, event: QCloseEvent) -> None:
-        """Finish the active refresh before Qt destroys its thread object."""
+        """Wait for an active feed request before destroying Qt objects."""
         if self._settings_save_timer.isActive():
             self._settings_save_timer.stop()
-            self._save_article_list_settings()
-        if self._feed_refresh is None:
+            self._save_layout()
+        if not self.downloads.interrupt():
             event.accept()
-            return
-
-        self._close_requested = True
-        self._feed_refresh.requestInterruption()
-        self.setEnabled(False)
-        self.statusBar().showMessage("Finishing refresh before closing...")
-        event.ignore()
+        else:
+            self._close_requested = True
+            self.setEnabled(False)
+            self.statusBar().showMessage("Finishing refresh before closing…")
+            event.ignore()

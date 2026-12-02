@@ -33,6 +33,14 @@ final class Feed {
         return true
     }
 
+    /// A feed imported from OPML arrives with the name it had in the other reader. If the publisher's
+    /// name differs at the first download, the imported name was the user's choice and is kept.
+    func keepImportedTitle(unlessItIs publisherTitle: String) {
+        if lastFetchedAt == nil, !hasCustomTitle, title != url, title != publisherTitle {
+            hasCustomTitle = true
+        }
+    }
+
     /// Takes the publisher's title from a refresh. A name the user chose wins over it.
     func adoptPublisherTitle(_ publisherTitle: String) {
         if !hasCustomTitle { title = publisherTitle }

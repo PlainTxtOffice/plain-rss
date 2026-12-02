@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-11-20
-version: 0.4.0
+last_updated: 2026-11-25
+version: 0.4.1
 description: Build workflows for the Windows, Android, and iOS editions of Plain RSS.
 ---
 
@@ -20,7 +20,9 @@ Each build workflow retains its artifacts for 30 days.
 CI checks `platform/windows/` on Python 3.14. The build workflow uses
 Python 3.14 and the
 [Nuitka scripts](../../platform/windows/scripts/nuitka/README.md) to package
-`Plain RSS.exe` as a standalone folder and a single executable.
+`Plain RSS.exe` as a standalone folder and a single executable. The hosted
+runner uses free Nuitka and uploads unsigned artifacts. Signed releases use
+the same scripts on the configured Windows signing machine.
 
 ## Android
 

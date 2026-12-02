@@ -21,9 +21,12 @@ class FeedRefresh(QThread):
         self,
         subscriptions: tuple[Subscription, ...],
         feed_service: FeedFetcher,
+        *,
+        discover: bool = False,
     ) -> None:
         """Initialize the refresh thread with subscriptions to fetch."""
         super().__init__()
+        self._discover = discover
         self._subscriptions = subscriptions
         self._feed_service = feed_service
 
@@ -33,7 +36,18 @@ class FeedRefresh(QThread):
             if self.isInterruptionRequested():
                 return
             try:
-                parsed_feed = self._feed_service.fetch(subscription.url)
+                if self._discover:
+                    parsed_feed = self._feed_service.fetch_new(subscription.url)
+                elif getattr(subscription, "etag", "") or getattr(
+                    subscription, "modified", ""
+                ):
+                    parsed_feed = self._feed_service.fetch(
+                        subscription.url,
+                        getattr(subscription, "etag", ""),
+                        getattr(subscription, "modified", ""),
+                    )
+                else:
+                    parsed_feed = self._feed_service.fetch(subscription.url)
             except FeedFetchError as error:
                 self.feed_failed.emit(subscription.url, str(error))
                 continue

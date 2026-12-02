@@ -11,6 +11,28 @@ nonisolated enum ReaderURL {
               url.host?.isEmpty == false, url.user == nil, url.password == nil else { return nil }
         return url
     }
+
+    /// Whether the app itself may load this address. Plain http is refused, whatever iOS would allow for
+    /// the host. Debug builds also accept http to this device, where the tests' local server runs.
+    static func isSecure(_ url: URL) -> Bool {
+        let scheme = url.scheme?.lowercased()
+        if scheme == "https" { return true }
+        #if DEBUG
+        if scheme == "http", let host = url.host?.lowercased(), ["127.0.0.1", "localhost", "::1"].contains(host) {
+            return true
+        }
+        #endif
+        return false
+    }
+
+    /// The address the app loads in place of this one: an http address becomes its https form.
+    static func secured(_ url: URL) -> URL {
+        guard !isSecure(url), url.scheme?.lowercased() == "http",
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return url }
+        components.scheme = "https"
+        if components.port == 80 { components.port = nil }
+        return components.url ?? url
+    }
 }
 
 nonisolated struct ReaderInput: Equatable {
@@ -32,6 +54,7 @@ nonisolated struct ReaderDocument {
 nonisolated enum ReaderSanitizer {
     static let formatting: Set<String> = ["p", "div", "span", "br", "hr", "strong", "b", "em", "i", "u", "s", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre", "code", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "figure", "figcaption", "a"]
     static let discarded: Set<String> = ["script", "style", "iframe", "object", "embed", "svg", "math", "form", "video", "audio", "template", "noscript", "textarea", "title", "xmp", "plaintext"]
+    static let rawText: Set<String> = ["script", "style", "template", "noscript", "textarea", "title", "xmp", "plaintext"]
     static func escaped(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
@@ -78,11 +101,11 @@ nonisolated enum ReaderSanitizer {
             let nameStart = i
             while i < c.count && (c[i].isASCII && (c[i].isLetter || c[i].isNumber)) { i += 1 }
             let name = String(c[nameStart..<i]).lowercased()
-            var attributes: [String: String] = [:]; var complete = false
+            var attributes: [String: String] = [:]; var complete = false; var selfClosing = false
             while i < c.count {
                 while i < c.count && c[i].isWhitespace { i += 1 }
                 if i >= c.count { break }
-                if c[i] == ">" { i += 1; complete = true; break }
+                if c[i] == ">" { selfClosing = c[i - 1] == "/"; i += 1; complete = true; break }
                 if c[i] == "/" { i += 1; continue }
                 let start = i
                 while i < c.count && !c[i].isWhitespace && !["=", ">", "/"].contains(c[i]) { i += 1 }
@@ -110,11 +133,17 @@ nonisolated enum ReaderSanitizer {
                 else if !closing && name == suppressed.last { suppressed.append(name) }
                 continue
             }
-            if discarded.contains(name) { if !closing && name != "embed" { suppressed.append(name) }; continue }
+            if discarded.contains(name) {
+                // "<iframe … />" has no closing tag to wait for. Elements whose content is raw text keep
+                // waiting, so a script's source never shows as article text.
+                let endsItself = name == "embed" || (selfClosing && !rawText.contains(name))
+                if !closing && !endsItself { suppressed.append(name) }
+                continue
+            }
             if name == "img", !closing {
                 let alt = escaped(attributes["alt"] ?? "Image")
                 if input.allowsImages, images.count < 40,
-                   let value = attributes["src"], let remote = ReaderURL.allowed(value, relativeTo: input.baseURL),
+                   let value = attributes["src"], let remote = ReaderURL.allowed(value, relativeTo: input.baseURL).map(ReaderURL.secured),
                    let local = URL(string: "rss-image://\(generation)/\(images.count)") {
                     images[local] = remote; output += "<img src=\"\(local.absoluteString)\" alt=\"\(alt)\">"
                 } else { output += "<span> [\(alt)] </span>" }
@@ -141,15 +170,16 @@ nonisolated final class ReaderRedirectDelegate: NSObject, URLSessionTaskDelegate
     private var redirects = 0
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         redirects += 1
-        guard redirects <= 3, let url = request.url, ReaderURL.allowed(url.absoluteString) != nil else { completionHandler(nil); return }
+        guard redirects <= 3, let url = request.url, ReaderURL.allowed(url.absoluteString) != nil, ReaderURL.isSecure(url) else { completionHandler(nil); return }
         var clean = URLRequest(url: url); clean.cachePolicy = .reloadIgnoringLocalCacheData
         completionHandler(clean)
     }
 }
 
 nonisolated enum ReaderImageFetcher {
-    static func fetch(_ url: URL) async throws -> Data {
-        guard ReaderURL.allowed(url.absoluteString) != nil else { throw URLError(.unsupportedURL) }
+    /// Downloads, checks and re-encodes one image, off the main actor.
+    @concurrent static func fetch(_ url: URL) async throws -> Data {
+        guard ReaderURL.allowed(url.absoluteString) != nil, ReaderURL.isSecure(url) else { throw URLError(.unsupportedURL) }
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
         config.httpShouldSetCookies = false; config.timeoutIntervalForRequest = 15; config.timeoutIntervalForResource = 20

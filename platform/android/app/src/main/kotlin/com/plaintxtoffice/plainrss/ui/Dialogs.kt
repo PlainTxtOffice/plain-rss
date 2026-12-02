@@ -17,7 +17,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -38,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -296,6 +296,8 @@ fun SettingsDialog(
   onDismiss: () -> Unit,
 ) {
   var confirmApplyRetention by remember { mutableStateOf(false) }
+  val context = LocalContext.current
+  val versionText = remember(context) { appVersionText(context) }
 
   if (confirmApplyRetention) {
     AlertDialog(
@@ -454,6 +456,19 @@ fun SettingsDialog(
           text = stringResource(R.string.settings_storage_cache_note),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        HorizontalDivider()
+
+        Text(
+          text = stringResource(R.string.settings_about_heading),
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+          text = stringResource(R.string.settings_version, versionText),
+          style = MaterialTheme.typography.bodyMedium,
+          modifier = Modifier.testTag("appVersionText"),
         )
       }
     },

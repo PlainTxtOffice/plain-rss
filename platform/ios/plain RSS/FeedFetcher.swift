@@ -11,13 +11,34 @@ nonisolated enum FeedFetchResult {
     case fetched(FetchedFeed)
 }
 
+/// Turns what the user typed, or an OPML entry, into the address a feed is stored under.
+nonisolated enum FeedAddress {
+    /// Returns nil unless the text is an http or https address with a host. An address without a scheme
+    /// gets https, and http becomes https, the only kind the app loads. The host is lowercased, because
+    /// its case never matters and two spellings must not become two feeds.
+    static func url(from input: String) -> URL? {
+        var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if !text.contains("://") { text = "https://" + text }
+        guard let parsed = URL(string: text), let scheme = parsed.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", parsed.host()?.isEmpty == false else { return nil }
+        let url = ReaderURL.secured(parsed)
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: true),
+              let host = components.encodedHost else { return url }
+        components.encodedHost = host.lowercased()
+        components.scheme = components.scheme?.lowercased()
+        return components.url ?? url
+    }
+}
+
 /// Downloads and parses feeds. Holds no UI or persistence state.
 nonisolated enum FeedFetcher {
     static let maxBytes = 10_000_000
 
     /// Fetches a known feed, sending stored validators so unchanged feeds return `.notModified`.
-    static func fetch(url: URL, etag: String?, lastModified: String?) async throws -> FeedFetchResult {
-        var request = URLRequest(url: url)
+    /// A feed stored with an http address is fetched over https. Runs off the main actor.
+    @concurrent static func fetch(url: URL, etag: String?, lastModified: String?) async throws -> FeedFetchResult {
+        var request = URLRequest(url: ReaderURL.secured(url))
         request.timeoutInterval = 20
         request.cachePolicy = .reloadIgnoringLocalCacheData
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
@@ -39,8 +60,9 @@ nonisolated enum FeedFetcher {
     /// Fetches a feed the user just typed in. If the address is a web page rather than a feed,
     /// follows its advertised `<link rel="alternate">` feed. A YouTube channel or playlist address
     /// that names its ID goes straight to that feed. Returns the URL the feed was found at.
-    static func fetchNew(url: URL) async throws -> (url: URL, feed: FetchedFeed) {
-        let url = YouTubeAddress.feedURL(for: url) ?? url
+    /// Runs off the main actor.
+    @concurrent static func fetchNew(url: URL) async throws -> (url: URL, feed: FetchedFeed) {
+        let url = ReaderURL.secured(YouTubeAddress.feedURL(for: url) ?? url)
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -61,7 +83,7 @@ nonisolated enum FeedFetcher {
         do {
             return try fetched(data, response, url)
         } catch {
-            guard let discovered = FeedDiscovery.feedURL(in: data, pageURL: response.url ?? url),
+            guard let discovered = FeedDiscovery.feedURL(in: data, pageURL: response.url ?? url).map(ReaderURL.secured),
                   discovered.absoluteString != url.absoluteString else {
                 throw FeedError.noFeedFound
             }
@@ -136,6 +158,17 @@ private nonisolated final class CappedDownload: NSObject, URLSessionDataDelegate
         completionHandler(.allow)
     }
 
+    /// A redirect to plain http is not followed; the redirect response itself is then the result.
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(request.url.map(ReaderURL.isSecure) == true ? request : nil)
+    }
+
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
         guard failure == nil else { return }
         guard data.count + chunk.count <= limit else {
@@ -185,11 +218,11 @@ nonisolated enum FeedDiscovery {
     }
 
     private static func attributes(of tag: String) -> [String: String] {
-        guard let pairs = try? NSRegularExpression(pattern: "([a-zA-Z-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')") else { return [:] }
+        guard let pairs = try? NSRegularExpression(pattern: "([a-zA-Z-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))") else { return [:] }
         var result: [String: String] = [:]
         for match in pairs.matches(in: tag, range: NSRange(tag.startIndex..., in: tag)) {
             guard let name = Range(match.range(at: 1), in: tag) else { continue }
-            let value = [2, 3].compactMap { Range(match.range(at: $0), in: tag) }.first.map { String(tag[$0]) } ?? ""
+            let value = [2, 3, 4].compactMap { Range(match.range(at: $0), in: tag) }.first.map { String(tag[$0]) } ?? ""
             let key = tag[name].lowercased()
             if result[key] == nil { result[key] = value.htmlDecoded }
         }

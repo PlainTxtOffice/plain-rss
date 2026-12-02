@@ -32,15 +32,27 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
     private var mediaDescription: String?
     private var mediaThumbnail: String?
     private var enclosure: (url: String, type: String?)?
+    /// Depth inside an entry's `source`, `author` or `contributor`, whose fields describe something other than the entry.
+    private var itemNestedDepth = 0
+    /// Markup collected from an Atom `type="xhtml"` element, whose content is child elements rather than text.
+    private var xhtml: (depth: Int, markup: String)?
+    private var textIsXHTML = false
+
+    private static let nestedItemElements: Set<String> = ["source", "author", "contributor"]
+    private static let xhtmlElements: Set<String> = ["title", "summary", "content"]
+    private static let voidElements: Set<String> = ["area", "br", "col", "embed", "hr", "img", "input", "source", "track", "wbr"]
 
     static func parse(data: Data, sourceURL: URL) throws -> ParsedFeed {
         let delegate = RSSFeedParser()
 
-        let parser = XMLParser(data: data)
+        // Blank lines before the XML declaration are a common publishing slip that XMLParser rejects.
+        let whitespace: Set<UInt8> = [0x20, 0x09, 0x0A, 0x0D]
+        let parser = XMLParser(data: Data(data.drop(while: whitespace.contains)))
         parser.delegate = delegate
 
+        // The parser's own error is a code number, which tells a reader nothing.
         guard parser.parse() else {
-            throw parser.parserError ?? RSSParserError.invalidFeed
+            throw RSSParserError.invalidFeed
         }
         guard delegate.sawFeedRoot else {
             throw RSSParserError.invalidFeed
@@ -59,8 +71,24 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
         qualifiedName qName: String?,
         attributes attributeDict: [String: String] = [:]
     ) {
+        if let capture = xhtml {
+            xhtml = (capture.depth + 1, capture.markup + Self.openTag(elementName, attributes: attributeDict))
+            return
+        }
+
         currentElement = elementName.lowercased()
         currentText = ""
+
+        if isInsideItem {
+            if Self.nestedItemElements.contains(currentElement) {
+                itemNestedDepth += 1
+            } else if itemNestedDepth > 0 {
+                return
+            } else if Self.xhtmlElements.contains(currentElement), attributeDict["type"]?.lowercased() == "xhtml" {
+                xhtml = (0, "")
+                return
+            }
+        }
 
         switch currentElement {
         case "rss", "feed", "rdf:rdf":
@@ -73,6 +101,7 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
             currentItem = ParsedArticle()
             currentLinkIsAlternate = false
             hasPrimaryDate = false
+            itemNestedDepth = 0
             mediaDescription = nil
             mediaThumbnail = nil
             enclosure = nil
@@ -106,13 +135,35 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
-        currentText += string
+        append(string)
     }
 
     func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
         if let string = String(data: CDATABlock, encoding: .utf8) {
+            append(string)
+        }
+    }
+
+    private func append(_ string: String) {
+        if let capture = xhtml {
+            // The XML parser has already decoded the text, so it is escaped again to stay text in the markup.
+            xhtml = (capture.depth, capture.markup + string.htmlEscaped)
+        } else {
             currentText += string
         }
+    }
+
+    private static func openTag(_ elementName: String, attributes: [String: String]) -> String {
+        var tag = "<" + localName(elementName)
+        for (name, value) in attributes.sorted(by: { $0.key < $1.key }) where !name.lowercased().hasPrefix("xmlns") {
+            tag += " \(localName(name))=\"\(value.htmlEscaped)\""
+        }
+        return tag + ">"
+    }
+
+    /// `xhtml:div` and `div` are the same element to the reader.
+    private static func localName(_ name: String) -> String {
+        name.split(separator: ":").last.map { $0.lowercased() } ?? name.lowercased()
     }
 
     func parser(
@@ -121,11 +172,27 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
         namespaceURI: String?,
         qualifiedName qName: String?
     ) {
+        if let capture = xhtml {
+            if capture.depth > 0 {
+                let name = Self.localName(elementName)
+                xhtml = (capture.depth - 1, capture.markup + (Self.voidElements.contains(name) ? "" : "</\(name)>"))
+                return
+            }
+            currentText = capture.markup
+            textIsXHTML = true
+            xhtml = nil
+        }
+        defer { textIsXHTML = false }
+
         let element = elementName.lowercased()
         let text = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if isInsideItem {
-            applyArticleText(text, for: element)
+            if Self.nestedItemElements.contains(element) {
+                if itemNestedDepth > 0 { itemNestedDepth -= 1 }
+            } else if itemNestedDepth == 0 {
+                applyArticleText(text, for: element)
+            }
         } else if isInsideChannel, element == "title", !text.isEmpty, nonItemDepth == 0, !hasFeedTitle {
             feedTitle = text.htmlDecoded
             hasFeedTitle = true
@@ -165,7 +232,8 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
 
         switch element {
         case "title":
-            currentItem?.title = text.htmlDecoded
+            // An xhtml title arrives as markup; a title is shown as plain text.
+            currentItem?.title = textIsXHTML ? text.strippingHTML.htmlDecoded.collapsingWhitespace : text.htmlDecoded
         case "link":
             if currentItem?.link == nil {
                 currentItem?.link = text
@@ -244,6 +312,15 @@ nonisolated enum RSSDateParser {
 
     private static let iso8601Formatter = ISO8601DateFormatter()
 
+    /// Shorter forms that `ISO8601DateFormatter` refuses. A value without a zone is read as UTC.
+    private static let looseISOFormatters: [DateFormatter] = [
+        "yyyy-MM-dd'T'HH:mmXXXXX", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd",
+    ].map { format in
+        let loose = formatter(format)
+        loose.timeZone = TimeZone(identifier: "UTC")
+        return loose
+    }
+
     private static let iso8601FractionalFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -263,7 +340,7 @@ nonisolated enum RSSDateParser {
             return date
         }
         let normalized = normalizingZone(trimmed)
-        for formatter in rfc822Formatters {
+        for formatter in rfc822Formatters + looseISOFormatters {
             if let date = formatter.date(from: normalized) { return date }
         }
         return nil

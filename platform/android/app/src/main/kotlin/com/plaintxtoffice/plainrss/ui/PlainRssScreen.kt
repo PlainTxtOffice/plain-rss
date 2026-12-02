@@ -82,6 +82,7 @@ import com.plaintxtoffice.plainrss.domain.ReaderInput
 import com.plaintxtoffice.plainrss.domain.ReaderLibrary
 import com.plaintxtoffice.plainrss.domain.ReaderSanitizer
 import com.plaintxtoffice.plainrss.domain.ReaderUrl
+import com.plaintxtoffice.plainrss.domain.YouTubeAddress
 import com.plaintxtoffice.plainrss.model.Article
 import com.plaintxtoffice.plainrss.model.ArticleOrder
 import com.plaintxtoffice.plainrss.model.DateDisplay
@@ -1292,9 +1293,16 @@ private fun ArticleDetailPane(
   modifier: Modifier = Modifier,
 ) {
   var showingImageNotice by rememberSaveable(article.id) { mutableStateOf(false) }
-  val originalUrl = remember(article.link) { article.link?.let { ReaderUrl.allowed(it) } }
-  val dateText = remember(dateDisplay, article.publishedAt, nowMillis) {
-    ReaderLibrary.formatDate(dateDisplay, article.publishedAt, nowMillis)
+  // A feed may give the article's address relative to its own.
+  val originalUrl = remember(article.link, article.feedUrl) {
+    article.link?.let { ReaderUrl.allowed(it, article.feedUrl) }
+  }
+  // The relative date is worked out from the moment the article was opened, so the text
+  // cannot change while the article is on screen; a change would reload the reader and
+  // lose the reading position.
+  val openedAtMillis = remember(article.id) { nowMillis }
+  val dateText = remember(dateDisplay, article.publishedAt, openedAtMillis) {
+    ReaderLibrary.formatDate(dateDisplay, article.publishedAt, openedAtMillis)
   }
   val metadata =
     if (!feedTitle.isNullOrEmpty()) {
@@ -1374,7 +1382,15 @@ private fun ArticleDetailPane(
               onClick = { onOpenExternalUrl(originalUrl) },
               modifier = Modifier.testTag("openFullArticleButton"),
             ) {
-              Text(stringResource(R.string.action_open_full_article))
+              Text(
+                stringResource(
+                  if (YouTubeAddress.isVideo(originalUrl)) {
+                    R.string.action_watch_video
+                  } else {
+                    R.string.action_open_full_article
+                  }
+                )
+              )
             }
           }
         },

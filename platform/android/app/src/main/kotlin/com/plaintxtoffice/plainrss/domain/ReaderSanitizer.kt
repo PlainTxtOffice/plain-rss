@@ -29,6 +29,45 @@ object ReaderUrl {
       null
     }
   }
+
+  /** Whether the app itself may load this address. Plain http is never loaded. */
+  fun isSecure(url: String): Boolean = url.startsWith("https://", ignoreCase = true)
+
+  /** The address the app loads in place of this one: an http address becomes its https form. */
+  fun secured(url: String): String {
+    if (!url.startsWith("http://", ignoreCase = true)) return url
+    val rest = url.substring("http://".length)
+    val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+    val authority = rest.substring(0, authorityEnd).removeSuffix(":80")
+    return "https://" + authority + rest.substring(authorityEnd)
+  }
+
+  /**
+   * Turns what the user typed, or an OPML entry, into the address a feed is stored under.
+   * Returns null unless the text is an http or https address with a host. An address without
+   * a scheme gets https, and http becomes https, the only kind the app loads. The host is
+   * lowercased, because its case never matters and two spellings must not become two feeds.
+   */
+  fun feedAddress(input: String): String? {
+    var text = input.trim()
+    if (text.isEmpty()) return null
+    if (!text.contains("://")) text = "https://$text"
+    val parsed =
+      try {
+        URI(text)
+      } catch (_: Exception) {
+        return null
+      }
+    val scheme = parsed.scheme?.lowercase(Locale.ROOT)
+    if ((scheme != "http" && scheme != "https") || parsed.host.isNullOrEmpty()) return null
+    val url = secured(scheme + parsed.toASCIIString().substring(scheme.length))
+    val rest = url.substring("https://".length)
+    val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+    val authority = rest.substring(0, authorityEnd)
+    val hostStart = authority.lastIndexOf('@') + 1
+    return "https://" + authority.substring(0, hostStart) +
+      authority.substring(hostStart).lowercase(Locale.ROOT) + rest.substring(authorityEnd)
+  }
 }
 
 /**
@@ -67,6 +106,11 @@ object ReaderSanitizer {
   val discardedTags: Set<String> = setOf(
     "script", "style", "iframe", "object", "embed", "svg", "math", "form",
     "video", "audio", "template", "noscript", "textarea", "title", "xmp", "plaintext",
+  )
+
+  /** Discarded elements whose content is raw text, which must stay hidden until their closing tag. */
+  val rawTextTags: Set<String> = setOf(
+    "script", "style", "template", "noscript", "textarea", "title", "xmp", "plaintext",
   )
 
   fun escaped(text: String): String = HtmlText.escapeHtml(text)
@@ -127,11 +171,13 @@ object ReaderSanitizer {
       val name = bodyText.substring(nameStart, i).lowercase(Locale.ROOT)
       val attributes = mutableMapOf<String, String>()
       var complete = false
+      var selfClosing = false
 
       while (i < n) {
         while (i < n && bodyText[i].isWhitespace()) i++
         if (i >= n) break
         if (bodyText[i] == '>') {
+          selfClosing = bodyText[i - 1] == '/'
           i++
           complete = true
           break
@@ -190,7 +236,10 @@ object ReaderSanitizer {
       }
 
       if (name in discardedTags) {
-        if (!closing && name != "embed") {
+        // "<iframe … />" has no closing tag to wait for. Elements whose content is raw text
+        // keep waiting, so a script's source never shows as article text.
+        val endsItself = name == "embed" || (selfClosing && name !in rawTextTags)
+        if (!closing && !endsItself) {
           suppressed.add(name)
         }
         continue
@@ -199,7 +248,8 @@ object ReaderSanitizer {
       if (name == "img" && !closing) {
         val alt = escaped(attributes["alt"] ?: "Image")
         val src = attributes["src"]
-        val remote = if (src != null) ReaderUrl.allowed(src, input.baseUrl) else null
+        // Images load over https only, so an http address is requested as https.
+        val remote = if (src != null) ReaderUrl.allowed(src, input.baseUrl)?.let(ReaderUrl::secured) else null
         if (input.allowsImages && images.size < 40 && remote != null) {
           val local = "rss-image://$generation/${images.size}"
           images[local] = remote

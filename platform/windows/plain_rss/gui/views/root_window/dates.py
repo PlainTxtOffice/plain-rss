@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
 UNKNOWN_PUBLICATION = "Unknown date"
 ISO_DATE_LENGTH = 10
+WEEK_SECONDS = 7 * 86400
 
 
 def format_published(
@@ -19,6 +20,13 @@ def format_published(
     """Format an ISO publication value for a user-facing pane."""
     if published is None:
         return UNKNOWN_PUBLICATION
+    if date_display_format in {
+        "relative_then_date",
+        "relative",
+        "date",
+        "date_time",
+    }:
+        return _reader_date(published, date_display_format)
     if len(published) == ISO_DATE_LENGTH:
         return _format_date_only(published, date_display_format)
 
@@ -27,6 +35,23 @@ def format_published(
     except ValueError:
         return UNKNOWN_PUBLICATION
     return _format_timestamp(timestamp, date_display_format)
+
+
+def _reader_date(published: str, display: DateDisplayFormat) -> str:
+    """Format device-local publication dates or their distance from today."""
+    stamp = datetime.fromisoformat(published).astimezone()
+    seconds = (datetime.now().astimezone() - stamp).total_seconds()
+    if display == "relative" or (
+        display == "relative_then_date" and 0 <= seconds < WEEK_SECONDS
+    ):
+        age = abs(seconds)
+        for unit, span in (("day", 86400), ("hour", 3600), ("minute", 60)):
+            if age >= span:
+                count = int(age // span)
+                phrase = f"{count} {unit}{'s' if count != 1 else ''}"
+                return f"{phrase} ago" if seconds >= 0 else f"in {phrase}"
+        return "Just now"
+    return stamp.strftime("%x %X" if display == "date_time" else "%x")
 
 
 def publication_sort_key(published: str | None) -> tuple[int, str]:

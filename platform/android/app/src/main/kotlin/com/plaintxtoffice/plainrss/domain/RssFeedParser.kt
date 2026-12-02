@@ -7,7 +7,10 @@ import java.io.ByteArrayInputStream
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 import java.util.Locale
 import java.util.TimeZone
@@ -35,7 +38,9 @@ object RssFeedParser {
         runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
       }
       val parser = factory.newSAXParser()
-      parser.parse(InputSource(ByteArrayInputStream(data)), handler)
+      // Blank lines before the XML declaration are a common publishing slip that parsers reject.
+      val start = data.indexOfFirst { it !in LEADING_WHITESPACE }.coerceAtLeast(0)
+      parser.parse(InputSource(ByteArrayInputStream(data, start, data.size - start)), handler)
     } catch (e: Exception) {
       throw RssParserException(cause = e)
     }
@@ -47,6 +52,37 @@ object RssFeedParser {
       title = handler.feedTitle,
       articles = handler.articles,
     )
+  }
+
+  private val LEADING_WHITESPACE: Set<Byte> = setOf(0x20, 0x09, 0x0A, 0x0D)
+
+  /** Elements of an entry whose fields describe something other than the entry itself. */
+  private val NESTED_ITEM_ELEMENTS = setOf("source", "author", "contributor")
+
+  /** Atom elements that may carry `type="xhtml"`, where the content is child elements. */
+  private val XHTML_ELEMENTS = setOf("title", "summary", "content")
+
+  private val VOID_ELEMENTS =
+    setOf("area", "br", "col", "embed", "hr", "img", "input", "source", "track", "wbr")
+
+  /** `xhtml:div` and `div` are the same element to the reader. */
+  private fun localName(name: String): String = name.substringAfterLast(':').lowercase(Locale.ROOT)
+
+  private fun openTag(name: String, attributes: Attributes): String {
+    val pairs = (0 until attributes.length)
+      .map { index ->
+        val attributeName = attributes.getQName(index).takeIf { it.isNotEmpty() } ?: attributes.getLocalName(index)
+        attributeName to attributes.getValue(index)
+      }
+      .filterNot { (attributeName, _) -> attributeName.lowercase(Locale.ROOT).startsWith("xmlns") }
+      .sortedBy { it.first }
+    return buildString {
+      append('<').append(localName(name))
+      for ((attributeName, value) in pairs) {
+        append(' ').append(localName(attributeName)).append("=\"").append(HtmlText.escapeHtml(value)).append('"')
+      }
+      append('>')
+    }
   }
 
   private class FeedSaxHandler : DefaultHandler() {
@@ -64,15 +100,51 @@ object RssFeedParser {
     private var currentLinkIsAlternate = false
     private var hasPrimaryDate = false
 
+    private var mediaDescription: String? = null
+    private var mediaThumbnail: String? = null
+
+    /** An entry's attachment: its address and, when given, its media type. */
+    private var enclosure: Pair<String, String?>? = null
+
+    /** Depth inside an entry's `source`, `author` or `contributor`. */
+    private var itemNestedDepth = 0
+
+    /** Depth inside an Atom `type="xhtml"` element, or -1 when none is open. */
+    private var xhtmlDepth = -1
+    private val xhtmlMarkup = StringBuilder()
+    private var textIsXhtml = false
+
     override fun startElement(
       uri: String?,
       localName: String?,
       qName: String?,
       attributes: Attributes,
     ) {
-      val name = (qName?.takeIf { it.isNotEmpty() } ?: localName ?: "").lowercase(Locale.ROOT)
+      val rawName = qName?.takeIf { it.isNotEmpty() } ?: localName ?: ""
+      if (xhtmlDepth >= 0) {
+        xhtmlDepth += 1
+        xhtmlMarkup.append(openTag(rawName, attributes))
+        return
+      }
+
+      val name = rawName.lowercase(Locale.ROOT)
       currentElement = name
       currentText.setLength(0)
+
+      if (isInsideItem) {
+        if (name in NESTED_ITEM_ELEMENTS) {
+          itemNestedDepth += 1
+        } else if (itemNestedDepth > 0) {
+          return
+        } else if (
+          name in XHTML_ELEMENTS &&
+            attributes.valueIgnoreCase("type")?.lowercase(Locale.ROOT) == "xhtml"
+        ) {
+          xhtmlDepth = 0
+          xhtmlMarkup.setLength(0)
+          return
+        }
+      }
 
       when (name) {
         "rss", "feed", "rdf:rdf", "rdf" -> {
@@ -87,6 +159,23 @@ object RssFeedParser {
           currentItem = MutableParsedArticle()
           currentLinkIsAlternate = false
           hasPrimaryDate = false
+          itemNestedDepth = 0
+          mediaDescription = null
+          mediaThumbnail = null
+          enclosure = null
+        }
+        "enclosure" -> {
+          // RSS attachment, such as a podcast episode's audio file.
+          val url = attributes.valueIgnoreCase("url")
+          if (isInsideItem && enclosure == null && !url.isNullOrEmpty()) {
+            enclosure = url to attributes.valueIgnoreCase("type")
+          }
+        }
+        "media:thumbnail" -> {
+          val url = attributes.valueIgnoreCase("url")
+          if (isInsideItem && mediaThumbnail == null && !url.isNullOrEmpty()) {
+            mediaThumbnail = url
+          }
         }
         "image", "textinput", "author", "source", "contributor" -> {
           if (!isInsideItem) nonItemDepth += 1
@@ -99,7 +188,9 @@ object RssFeedParser {
               if (rel == "alternate" && !currentLinkIsAlternate) {
                 currentItem?.link = href
                 currentLinkIsAlternate = true
-              } else if (currentItem?.link == null && rel != "self" && rel != "enclosure") {
+              } else if (rel == "enclosure") {
+                if (enclosure == null) enclosure = href to attributes.valueIgnoreCase("type")
+              } else if (currentItem?.link == null && rel != "self") {
                 currentItem?.link = href
               }
             }
@@ -109,16 +200,39 @@ object RssFeedParser {
     }
 
     override fun characters(ch: CharArray, start: Int, length: Int) {
-      currentText.appendRange(ch, start, start + length)
+      if (xhtmlDepth >= 0) {
+        // The XML parser has already decoded the text, so it is escaped again to stay text in the markup.
+        xhtmlMarkup.append(HtmlText.escapeHtml(String(ch, start, length)))
+      } else {
+        currentText.appendRange(ch, start, start + length)
+      }
     }
 
     @Throws(SAXException::class)
     override fun endElement(uri: String?, localName: String?, qName: String?) {
-      val element = (qName?.takeIf { it.isNotEmpty() } ?: localName ?: "").lowercase(Locale.ROOT)
+      val rawName = qName?.takeIf { it.isNotEmpty() } ?: localName ?: ""
+      if (xhtmlDepth > 0) {
+        xhtmlDepth -= 1
+        val name = localName(rawName)
+        if (name !in VOID_ELEMENTS) xhtmlMarkup.append("</").append(name).append('>')
+        return
+      }
+      if (xhtmlDepth == 0) {
+        xhtmlDepth = -1
+        currentText.setLength(0)
+        currentText.append(xhtmlMarkup)
+        textIsXhtml = true
+      }
+
+      val element = rawName.lowercase(Locale.ROOT)
       val text = currentText.toString().trim()
 
       if (isInsideItem) {
-        applyArticleText(text, element)
+        if (element in NESTED_ITEM_ELEMENTS) {
+          if (itemNestedDepth > 0) itemNestedDepth -= 1
+        } else if (itemNestedDepth == 0) {
+          applyArticleText(text, element)
+        }
       } else if (
         isInsideChannel &&
           element == "title" &&
@@ -135,7 +249,23 @@ object RssFeedParser {
           if (!isInsideItem && nonItemDepth > 0) nonItemDepth -= 1
         }
         "item", "entry" -> {
-          currentItem?.let { articles.add(it.toParsedArticle()) }
+          currentItem?.let { item ->
+            // Media RSS fills in only when the entry has no content of its own, as in YouTube feeds.
+            if (item.contentHtml == null) {
+              item.contentHtml = MediaEntryContent.html(mediaDescription, mediaThumbnail)
+              val description = mediaDescription
+              if (item.summary.isEmpty() && description != null) {
+                item.summary = HtmlText.collapseWhitespace(description)
+              }
+            }
+            enclosure?.let { (url, type) ->
+              MediaEntryContent.enclosureHtml(url, type)?.let { link ->
+                // First, so a long description never hides the way to play the episode.
+                item.contentHtml = link + item.contentHtml.orEmpty()
+              }
+            }
+            articles.add(item.toParsedArticle())
+          }
           currentItem = null
           isInsideItem = false
         }
@@ -144,13 +274,21 @@ object RssFeedParser {
         }
       }
       currentText.setLength(0)
+      textIsXhtml = false
     }
 
     private fun applyArticleText(text: String, element: String) {
       if (text.isEmpty()) return
       val item = currentItem ?: return
       when (element) {
-        "title" -> item.title = HtmlText.decodeEntities(text)
+        // An xhtml title arrives as markup; a title is shown as plain text.
+        "title" ->
+          item.title =
+            if (textIsXhtml) {
+              HtmlText.collapseWhitespace(HtmlText.decodeEntities(HtmlText.stripHtml(text)))
+            } else {
+              HtmlText.decodeEntities(text)
+            }
         "link" -> if (item.link == null) item.link = text
         "guid", "id" -> item.guid = text
         "description", "summary", "content", "content:encoded", "encoded" -> {
@@ -162,6 +300,7 @@ object RssFeedParser {
             item.contentHtml = text
           }
         }
+        "media:description" -> if (mediaDescription == null) mediaDescription = text
         "pubdate", "published" -> {
           RssDateParser.parse(text)?.let {
             item.publishedAt = it
@@ -219,6 +358,14 @@ object RssDateParser {
     "EEE, d MMM yy HH:mm:ss Z",
   )
 
+  private val rfc822PatternsWithoutDayName = listOf(
+    "d MMM yyyy HH:mm:ss Z",
+    "d MMM yyyy HH:mm Z",
+    "d MMM yy HH:mm:ss Z",
+  )
+
+  private val dayNamePrefix = Regex("^[A-Za-z]{3,9},\\s*")
+
   private val zoneOffsets = mapOf(
     "UT" to "+0000",
     "UTC" to "+0000",
@@ -248,15 +395,37 @@ object RssDateParser {
     } catch (_: DateTimeParseException) {
     }
 
+    // Shorter ISO forms. A value without a zone is read as UTC.
+    try {
+      return LocalDateTime.parse(trimmed).toInstant(ZoneOffset.UTC).toEpochMilli()
+    } catch (_: DateTimeParseException) {
+    }
+
+    try {
+      return LocalDate.parse(trimmed).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+    } catch (_: DateTimeParseException) {
+    }
+
     val normalized = normalizeZone(trimmed)
-    for (pattern in rfc822Patterns) {
+    parseRfc822(normalized, rfc822Patterns)?.let { return it }
+    // A day name that does not match the date ("Mon" on a Tuesday) is a common mistake in
+    // hand-written feeds. The date itself is still good, so it is read without the name.
+    val withoutDayName = normalized.replaceFirst(dayNamePrefix, "")
+    if (withoutDayName != normalized) {
+      parseRfc822(withoutDayName, rfc822PatternsWithoutDayName)?.let { return it }
+    }
+    return null
+  }
+
+  private fun parseRfc822(value: String, patterns: List<String>): Long? {
+    for (pattern in patterns) {
       val formatter = SimpleDateFormat(pattern, Locale.US).apply {
         isLenient = false
         timeZone = TimeZone.getTimeZone("UTC")
       }
       val pos = ParsePosition(0)
-      val parsed = formatter.parse(normalized, pos)
-      if (parsed != null && pos.index == normalized.length) {
+      val parsed = formatter.parse(value, pos)
+      if (parsed != null && pos.index == value.length) {
         return parsed.time
       }
     }
@@ -376,10 +545,13 @@ object FeedDiscovery {
   )
   private val linkTagRegex = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
   private val attributeRegex =
-    Regex("([a-zA-Z-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
+    Regex("([a-zA-Z-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))")
+
+  /** Large pages can advertise their feed late: a YouTube channel page does so about 900 KB in. */
+  const val SCAN_LIMIT = 4_000_000
 
   fun feedUrl(data: ByteArray, pageUrl: String): String? {
-    val maxLen = minOf(data.size, 500_000)
+    val maxLen = minOf(data.size, SCAN_LIMIT)
     val html = String(data, 0, maxLen, Charsets.UTF_8)
     for (match in linkTagRegex.findAll(html)) {
       val attrs = parseAttributes(match.value)
@@ -399,7 +571,7 @@ object FeedDiscovery {
     val result = mutableMapOf<String, String>()
     for (match in attributeRegex.findAll(tag)) {
       val key = match.groupValues[1].lowercase(Locale.ROOT)
-      val rawValue = match.groups[2]?.value ?: match.groups[3]?.value ?: ""
+      val rawValue = match.groups[2]?.value ?: match.groups[3]?.value ?: match.groups[4]?.value ?: ""
       if (!result.containsKey(key)) {
         result[key] = HtmlText.decodeEntities(rawValue)
       }

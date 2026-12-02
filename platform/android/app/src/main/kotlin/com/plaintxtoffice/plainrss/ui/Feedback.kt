@@ -3,6 +3,7 @@ package com.plaintxtoffice.plainrss.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
@@ -46,13 +47,25 @@ fun openFeedbackEmail(context: Context, kind: FeedbackKind): Boolean {
 fun openContactForm(context: Context): Boolean =
   start(context, Intent(Intent.ACTION_VIEW, CONTACT_URL.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
 
-/** App and device facts that help reproduce a report. Never includes feeds or articles. */
-fun deviceSummary(context: Context): String {
-  val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+private fun packageInfo(context: Context): PackageInfo =
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
     context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
   } else {
     context.packageManager.getPackageInfo(context.packageName, 0)
   }
+
+/** The app's version as shown in Settings, such as "1.1.2 (4)". */
+fun appVersionText(context: Context): String {
+  val info = packageInfo(context)
+  return formatAppVersion(info.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(info))
+}
+
+/** Pure formatter behind [appVersionText]. */
+fun formatAppVersion(versionName: String, versionCode: Long): String = "$versionName ($versionCode)"
+
+/** App and device facts that help reproduce a report. Never includes feeds or articles. */
+fun deviceSummary(context: Context): String {
+  val info = packageInfo(context)
   return formatDeviceSummary(
     appName = context.getString(R.string.app_name),
     versionName = info.versionName.orEmpty(),

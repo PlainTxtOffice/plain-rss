@@ -114,7 +114,7 @@ when a capture is available.
 | Platform | Download | Notes |
 | --- | --- | --- |
 | Android | [Google Play](https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss) | Requires Android 8.0 or later. |
-| iOS | [App Store](https://apps.apple.com/app/id6837553488) | Version 1.1.0. Requires iOS 26.4 or later on iPhone or iPad. |
+| iOS | [App Store](https://apps.apple.com/app/id6837553488) | Version 1.1.1. Requires iOS 26.4 or later on iPhone or iPad. |
 
 The Windows app has not been released yet.
 
