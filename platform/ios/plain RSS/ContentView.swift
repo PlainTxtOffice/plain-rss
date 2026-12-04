@@ -24,6 +24,7 @@ struct ContentView: View {
     @AppStorage("articleOrder") private var articleOrder = ArticleOrder.newest.rawValue
     @AppStorage("feedOrder") private var feedOrder = FeedOrder.title.rawValue
     @AppStorage("collapsedFolders") private var collapsedFolders = ""
+    @AppStorage("quietFeedDays") private var quietFeedDays = QuietFeedWarning.defaultDays
     private var collapsed: CollapsedFolders { CollapsedFolders(stored: collapsedFolders) }
     @State private var showingSettings = false
     @State private var showingFolders = false
@@ -47,7 +48,6 @@ struct ContentView: View {
     @State private var feedFilter: FeedFilter?
     @State private var selectedArticle: Article?
     @State private var preferredColumn: NavigationSplitViewColumn = .sidebar
-    @State private var showingPrivacy = false
     @State private var showingFeedback = false
     @State private var isAddingFeed = false
     @State private var isImportingOPML = false
@@ -186,8 +186,11 @@ struct ContentView: View {
                         Button("Settings", systemImage: "gearshape") { showingSettings = true }
                             .accessibilityIdentifier("readerSettingsButton")
 
-                        Button("Privacy", systemImage: "hand.raised") { showingPrivacy = true }
-                            .accessibilityIdentifier("privacyPolicyButton")
+                        // The full policy lives on plaintxtoffice.com rather than in the app.
+                        Link(destination: AppLinks.privacy) {
+                            Label("Privacy Policy", systemImage: "hand.raised")
+                        }
+                        .accessibilityIdentifier("privacyPolicyButton")
 
                         Button("Send Feedback", systemImage: "envelope") { showingFeedback = true }
                             .accessibilityIdentifier("sendFeedbackButton")
@@ -251,7 +254,6 @@ struct ContentView: View {
                 feedToDelete = nil
             }
         } message: { Text("This also deletes starred articles in this feed. Removing a folder keeps its feeds and articles.") }
-        .sheet(isPresented: $showingPrivacy) { PrivacyPolicyView() }
         .sheet(isPresented: $showingFeedback) { FeedbackView() }
         .sheet(isPresented: $isAddingFeed) {
             AddFeedSheet { input in
@@ -355,7 +357,12 @@ struct ContentView: View {
             }
         }
     }
+}
 
+// MARK: - Feed actions
+
+// In the same file as the view, so these keep access to its private state.
+extension ContentView {
     /// Returns an error message to show, or nil on success.
     private func addFeed(from input: String) async -> String? {
         guard let url = FeedAddress.url(from: input) else {
@@ -706,6 +713,9 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(feed.title).font(.headline)
                 Text(feed.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let quietness = feed.quietness(days: quietFeedDays) {
+                    QuietFeedLabel(quietness: quietness)
+                }
             }
             Spacer()
             if let unread = unreadCounts[feed.persistentModelID], unread > 0 {
@@ -727,231 +737,6 @@ struct ContentView: View {
         do { try modelContext.save() } catch { modelContext.rollback(); errorMessage = error.localizedDescription }
     }
 
-}
-
-// MARK: - Article Row
-
-struct ArticleRow: View {
-    let article: Article
-    var showsFeedTitle = false
-
-    private var preview: String {
-        article.summary
-            .prefix(500)
-            .split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(article.title)
-                    .font(.headline)
-                    .fontWeight(article.isRead ? .regular : .semibold)
-                if article.isStarred {
-                    Image(systemName: "star.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-            }
-
-            HStack(spacing: 4) {
-                if showsFeedTitle, let feedTitle = article.feed?.title {
-                    Text(feedTitle)
-                        .lineLimit(1)
-                    if article.publishedAt != nil {
-                        Text("·")
-                    }
-                }
-                ArticleDateText(date: article.publishedAt)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            if !preview.isEmpty {
-                Text(preview)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-                    .padding(.top, 2)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-struct ArticleDateText: View {
-    let date: Date?
-    @AppStorage("dateDisplay") private var display = DateDisplay.automatic.rawValue
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { timeline in
-            Text((DateDisplay(rawValue: display) ?? .automatic).text(date, now: timeline.date))
-        }
-    }
-}
-
-// MARK: - Add Feed
-
-struct AddFeedSheet: View {
-    /// Returns an error message to show, or nil on success.
-    let onAdd: (String) async -> String?
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var urlText = ""
-    @State private var isAdding = false
-    @State private var addTask: Task<Void, Never>?
-    @State private var errorMessage: String?
-    @FocusState private var isFieldFocused: Bool
-
-    private var trimmedURL: String {
-        urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("example.com/feed.xml", text: $urlText)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        .textContentType(.URL)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .focused($isFieldFocused)
-                        .disabled(isAdding)
-                        .onSubmit(add)
-                } header: {
-                    Text("Feed URL")
-                } footer: {
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .foregroundStyle(.red)
-                    } else {
-                        Text("Enter the address of an RSS or Atom feed, a website, or a YouTube channel.")
-                    }
-                }
-            }
-            .navigationTitle("Add Feed")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        addTask?.cancel()
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if isAdding {
-                        ProgressView()
-                    } else {
-                        Button("Add", action: add)
-                            .disabled(trimmedURL.isEmpty)
-                    }
-                }
-            }
-        }
-        .presentationDetents([.medium])
-        .interactiveDismissDisabled(isAdding)
-        .onAppear { isFieldFocused = true }
-    }
-
-    private func add() {
-        guard !trimmedURL.isEmpty, !isAdding else { return }
-        isAdding = true
-        errorMessage = nil
-
-        addTask = Task {
-            let error = await onAdd(trimmedURL)
-            guard !Task.isCancelled else { return }
-            if let error {
-                errorMessage = error
-                isAdding = false
-            } else {
-                dismiss()
-            }
-        }
-    }
-}
-
-// MARK: - Article Detail
-
-struct ArticleDetailView: View {
-    @Bindable var article: Article
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("dateDisplay") private var dateDisplay = DateDisplay.automatic.rawValue
-    @State private var imagePermissionFor: PersistentIdentifier?
-    @State private var consentRequestedFor: PersistentIdentifier?
-    @State private var showingImageNotice = false
-
-    /// When this article was opened. The relative date is worked out from it, so the text cannot change
-    /// while the article is on screen; a change would reload the reader and lose the reading position.
-    @State private var openedAt = Date()
-
-    /// A feed may give the article's address relative to its own.
-    private var originalURL: URL? {
-        article.link.flatMap { ReaderURL.allowed($0, relativeTo: article.feed.flatMap { URL(string: $0.url) }) }
-    }
-    private var imagesAllowed: Bool { imagePermissionFor == article.persistentModelID }
-    private var input: ReaderInput {
-        ReaderInput(title: article.title,
-                    metadata: [article.feed?.title, (DateDisplay(rawValue: dateDisplay) ?? .automatic).text(article.publishedAt, now: openedAt)].compactMap { $0 }.joined(separator: " · "),
-                    body: article.contentHTML ?? "<p>\(ReaderSanitizer.escaped(article.summary))</p>",
-                    baseURL: originalURL ?? article.feed.flatMap { ReaderURL.allowed($0.url) },
-                    allowsImages: imagesAllowed)
-    }
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(imagesAllowed ? "Images enabled for this article" : "Remote images are off")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Spacer()
-                Button(imagesAllowed ? "Hide images" : "Load images") {
-                    if imagesAllowed { imagePermissionFor = nil }
-                    else { consentRequestedFor = article.persistentModelID; showingImageNotice = true }
-                }.font(.footnote)
-            }.padding()
-            PrivateArticleWebView(input: input).id(article.persistentModelID)
-        }
-        .navigationTitle(article.feed?.title ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { article.isStarred.toggle() } label: {
-                    Label(article.isStarred ? "Unstar" : "Star", systemImage: article.isStarred ? "star.fill" : "star")
-                }.tint(.orange)
-                if let originalURL {
-                    Link(destination: originalURL) {
-                        if YouTubeAddress.isVideo(originalURL) {
-                            Label("Watch video", systemImage: "play.rectangle")
-                        } else {
-                            Label("Open full article", systemImage: "safari")
-                        }
-                    }
-                }
-            }
-        }
-        .alert("Load this article’s images?", isPresented: $showingImageNotice) {
-            Button("Load images") {
-                if consentRequestedFor == article.persistentModelID { imagePermissionFor = article.persistentModelID }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Images contact external servers, which may receive your IP address and image URLs. Permission lasts only while viewing this article. Scripts and other remote content remain blocked.")
-        }
-        .onAppear {
-            article.isRead = true; imagePermissionFor = nil; consentRequestedFor = nil; showingImageNotice = false
-        }
-        .onChange(of: article.persistentModelID) { _, _ in
-            // The split view on iPad keeps this view when the selection changes, so onAppear runs only once.
-            article.isRead = true
-            openedAt = Date()
-            imagePermissionFor = nil; consentRequestedFor = nil; showingImageNotice = false
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { imagePermissionFor = nil; showingImageNotice = false }
-        }
-        .onDisappear { imagePermissionFor = nil; showingImageNotice = false }
-    }
 }
 
 #Preview {

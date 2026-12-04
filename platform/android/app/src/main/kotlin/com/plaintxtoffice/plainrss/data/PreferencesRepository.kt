@@ -2,11 +2,12 @@ package com.plaintxtoffice.plainrss.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.plaintxtoffice.plainrss.model.ArticleOrder
 import com.plaintxtoffice.plainrss.model.DateDisplay
 import com.plaintxtoffice.plainrss.model.FeedOrder
+import com.plaintxtoffice.plainrss.model.QuietFeedWarning
 import com.plaintxtoffice.plainrss.model.ReaderPreferences
-import androidx.core.content.edit
 
 /**
  * Persistence boundary for reading and updating non-sensitive reader display and refresh preferences.
@@ -38,6 +39,9 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
     val lastAutoRefreshMillis = prefs.getLong(KEY_LAST_AUTO_REFRESH, 0L)
     // Copied, because the set SharedPreferences returns must not be changed or kept.
     val collapsedFolders = prefs.getStringSet(KEY_COLLAPSED_FOLDERS, null)?.toSet() ?: emptySet()
+    val quietFeedWarning = QuietFeedWarning.fromStoredValue(
+      prefs.getString(KEY_QUIET_FEED_WARNING, null),
+    )
 
     return ReaderPreferences(
       articleRetention = validRetention,
@@ -47,19 +51,21 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
       dateDisplay = dateDisplay,
       lastAutoRefreshMillis = lastAutoRefreshMillis,
       collapsedFolders = collapsedFolders,
+      quietFeedWarning = quietFeedWarning,
     )
   }
 
   override fun save(preferences: ReaderPreferences) {
     prefs
       .edit {
-          putInt(KEY_RETENTION, preferences.articleRetention)
-              .putBoolean(KEY_REFRESH_ON_OPEN, preferences.refreshOnOpen)
-              .putString(KEY_ARTICLE_ORDER, preferences.articleOrder.name)
-              .putString(KEY_FEED_ORDER, preferences.feedOrder.name)
-              .putString(KEY_DATE_DISPLAY, preferences.dateDisplay.name)
-              .putLong(KEY_LAST_AUTO_REFRESH, preferences.lastAutoRefreshMillis)
-              .putStringSet(KEY_COLLAPSED_FOLDERS, preferences.collapsedFolders.toSet())
+        putInt(KEY_RETENTION, preferences.articleRetention)
+          .putBoolean(KEY_REFRESH_ON_OPEN, preferences.refreshOnOpen)
+          .putString(KEY_ARTICLE_ORDER, preferences.articleOrder.name)
+          .putString(KEY_FEED_ORDER, preferences.feedOrder.name)
+          .putString(KEY_DATE_DISPLAY, preferences.dateDisplay.name)
+          .putLong(KEY_LAST_AUTO_REFRESH, preferences.lastAutoRefreshMillis)
+          .putStringSet(KEY_COLLAPSED_FOLDERS, preferences.collapsedFolders.toSet())
+          .putString(KEY_QUIET_FEED_WARNING, preferences.quietFeedWarning.name)
       }
   }
 
@@ -72,15 +78,15 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
     private const val KEY_DATE_DISPLAY = "dateDisplay"
     private const val KEY_LAST_AUTO_REFRESH = "lastAutoRefresh"
     private const val KEY_COLLAPSED_FOLDERS = "collapsedFolders"
+    private const val KEY_QUIET_FEED_WARNING = "quietFeedWarning"
   }
 }
 
 /**
  * In-memory [PreferencesRepository] for unit tests and Compose previews.
  */
-class InMemoryPreferencesRepository(
-  initial: ReaderPreferences = ReaderPreferences(),
-) : PreferencesRepository {
+class InMemoryPreferencesRepository(initial: ReaderPreferences = ReaderPreferences()) :
+  PreferencesRepository {
   private var current: ReaderPreferences = initial
 
   override fun load(): ReaderPreferences = current

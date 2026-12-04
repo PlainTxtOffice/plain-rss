@@ -1,13 +1,9 @@
----
-privacy_updated:
-  ios: "2026-11-20"
-  android: "2026-10-02"
----
-
 # plain RSS privacy policy — publication draft
 
-Each app's Privacy screen shows the date it was last changed. Those dates are
-listed per platform as `privacy_updated` at the top of this file.
+From version 1.2.0 the iOS and Android apps have no Privacy screen: **More >
+Privacy Policy** opens <https://plaintxtoffice.com/apps/plain-rss/privacy/>.
+No app shows a privacy date, so this file has no `privacy_updated` front
+matter. Add it again only for an app that shows the date in its own screen.
 
 ## On your device
 

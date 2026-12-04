@@ -19,12 +19,14 @@ import com.plaintxtoffice.plainrss.model.FeedFolder
 import com.plaintxtoffice.plainrss.model.FeedOrder
 import com.plaintxtoffice.plainrss.model.FetchedFeed
 import com.plaintxtoffice.plainrss.model.OpmlFeed
+import com.plaintxtoffice.plainrss.model.QuietFeedWarning
 import com.plaintxtoffice.plainrss.model.ReaderPreferences
 import com.plaintxtoffice.plainrss.network.FeedFetcher
 import com.plaintxtoffice.plainrss.storage.InMemoryLibraryStore
 import com.plaintxtoffice.plainrss.storage.LibrarySnapshot
 import com.plaintxtoffice.plainrss.storage.LibraryStore
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -40,7 +42,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Immutable UI state for the Plain RSS reader screens.
@@ -89,8 +90,7 @@ data class ReaderUiState(
   val unfiledFeeds: List<Feed>
     get() = sortedFeeds.filter { isUnfiled(it) }
 
-  fun feedsInFolder(folderId: String): List<Feed> =
-    sortedFeeds.filter { it.folderId == folderId }
+  fun feedsInFolder(folderId: String): List<Feed> = sortedFeeds.filter { it.folderId == folderId }
 
   val visibleArticles: List<Article>
     get() {
@@ -100,13 +100,18 @@ data class ReaderUiState(
       val filtered =
         when (val filter = selectedFilter) {
           null, FeedFilter.All -> articles
+
           FeedFilter.Unread -> articles.filter { !it.isRead }
+
           FeedFilter.Starred -> articles.filter { it.isStarred }
+
           FeedFilter.Unfiled -> articles.filter { it.feedUrl in unfiledFeedUrls }
+
           is FeedFilter.Folder -> {
             val urlsInFolder = feeds.filter { it.folderId == filter.id }.map { it.url }.toSet()
             articles.filter { it.feedUrl in urlsInFolder }
           }
+
           is FeedFilter.FeedItem -> articles.filter { it.feedUrl == filter.url }
         }
       val query = searchQuery.trim()
@@ -126,7 +131,9 @@ data class ReaderUiState(
     get() = selectedArticleId?.let { id -> articles.firstOrNull { it.id == id } }
 
   val selectedArticleFeedTitle: String?
-    get() = selectedArticle?.let { article -> feeds.firstOrNull { it.url == article.feedUrl }?.title }
+    get() = selectedArticle?.let { article ->
+      feeds.firstOrNull { it.url == article.feedUrl }?.title
+    }
 
   val showsFeedTitleInRows: Boolean
     get() = selectedFilter !is FeedFilter.FeedItem
@@ -152,7 +159,7 @@ class ReaderViewModel(
   private var pendingSave: Job? = null
 
   private val _uiState = MutableStateFlow(
-    ReaderUiState(preferences = preferencesRepository.load())
+    ReaderUiState(preferences = preferencesRepository.load()),
   )
   val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
 
@@ -386,58 +393,60 @@ class ReaderViewModel(
    */
   private class RefreshOutcome(val failures: List<String>, val loaded: Int)
 
-  private suspend fun refreshFeedsList(feedsToRefresh: List<Feed>): RefreshOutcome = coroutineScope {
-    val semaphore = Semaphore(MAX_CONCURRENT_REFRESHES)
-    val results = feedsToRefresh.map { feed ->
-      async {
-        semaphore.withPermit {
-          try {
-            val currentFeed = _uiState.value.feeds.firstOrNull { it.url == feed.url } ?: feed
-            val result = feedFetcher.fetch(
-              url = currentFeed.url,
-              etag = currentFeed.etag,
-              lastModified = currentFeed.lastModified,
-            )
-            when (result) {
-              FeedFetchResult.NotModified -> {
-                val now = clock()
-                _uiState.update { s ->
-                  val updatedFeeds = s.feeds.map {
-                    if (it.url == currentFeed.url) it.copy(lastFetchedAt = now) else it
+  private suspend fun refreshFeedsList(feedsToRefresh: List<Feed>): RefreshOutcome =
+    coroutineScope {
+      val semaphore = Semaphore(MAX_CONCURRENT_REFRESHES)
+      val results = feedsToRefresh.map { feed ->
+        async {
+          semaphore.withPermit {
+            try {
+              val currentFeed = _uiState.value.feeds.firstOrNull { it.url == feed.url } ?: feed
+              val result = feedFetcher.fetch(
+                url = currentFeed.url,
+                etag = currentFeed.etag,
+                lastModified = currentFeed.lastModified,
+              )
+              when (result) {
+                FeedFetchResult.NotModified -> {
+                  val now = clock()
+                  _uiState.update { s ->
+                    val updatedFeeds = s.feeds.map {
+                      if (it.url == currentFeed.url) it.copy(lastFetchedAt = now) else it
+                    }
+                    s.copy(feeds = updatedFeeds)
                   }
-                  s.copy(feeds = updatedFeeds)
+                  applyRetentionToFeed(currentFeed.url)
                 }
-                applyRetentionToFeed(currentFeed.url)
+
+                is FeedFetchResult.Fetched -> {
+                  applyFetchedFeed(result.feed, currentFeed.url, createIfMissing = false)
+                }
               }
-              is FeedFetchResult.Fetched -> {
-                applyFetchedFeed(result.feed, currentFeed.url, createIfMissing = false)
-              }
+              null
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              "${feed.title}: ${friendlyMessage(e)}"
             }
-            null
-          } catch (e: CancellationException) {
-            throw e
-          } catch (e: Exception) {
-            "${feed.title}: ${friendlyMessage(e)}"
           }
         }
-      }
-    }.awaitAll()
-    // One write for the whole batch instead of one full-library write per feed.
-    val saveFailure =
-      try {
-        saveLibraryOrThrow()
-        null
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        e.message ?: "Couldn't save changes."
-      }
-    val failures = results.filterNotNull()
-    RefreshOutcome(
-      failures = failures + listOfNotNull(saveFailure),
-      loaded = results.size - failures.size,
-    )
-  }
+      }.awaitAll()
+      // One write for the whole batch instead of one full-library write per feed.
+      val saveFailure =
+        try {
+          saveLibraryOrThrow()
+          null
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          e.message ?: "Couldn't save changes."
+        }
+      val failures = results.filterNotNull()
+      RefreshOutcome(
+        failures = failures + listOfNotNull(saveFailure),
+        loaded = results.size - failures.size,
+      )
+    }
 
   /**
    * Merges a download into the library. A refresh passes [createIfMissing] = false so a
@@ -458,22 +467,22 @@ class ReaderViewModel(
           existingFeed.title != fetched.parsed.title
       val hasCustomTitle = existingFeed?.hasCustomTitle == true || keepsImportedTitle
       val updatedFeed =
-          existingFeed?.copy(
-              // A name the user chose wins over the publisher's title.
-              title = if (hasCustomTitle) existingFeed.title else fetched.parsed.title,
-              hasCustomTitle = hasCustomTitle,
-              lastFetchedAt = now,
-              etag = fetched.etag,
-              lastModified = fetched.lastModified,
+        existingFeed?.copy(
+          // A name the user chose wins over the publisher's title.
+          title = if (hasCustomTitle) existingFeed.title else fetched.parsed.title,
+          hasCustomTitle = hasCustomTitle,
+          lastFetchedAt = now,
+          etag = fetched.etag,
+          lastModified = fetched.lastModified,
+        )
+          ?: Feed(
+            url = feedUrl,
+            title = fetched.parsed.title,
+            lastFetchedAt = now,
+            etag = fetched.etag,
+            lastModified = fetched.lastModified,
+            retentionEnabled = true,
           )
-              ?: Feed(
-                  url = feedUrl,
-                  title = fetched.parsed.title,
-                  lastFetchedAt = now,
-                  etag = fetched.etag,
-                  lastModified = fetched.lastModified,
-                  retentionEnabled = true,
-              )
 
       val updatedFeeds =
         if (existingFeed != null) {
@@ -513,7 +522,7 @@ class ReaderViewModel(
       state.copy(
         articles = trimmedArticles,
         selectedArticleId = if (selectedStillExists) state.selectedArticleId else null,
-        imagePermissionArticleId = if (selectedStillExists) state.imagePermissionArticleId else null,
+        imagePermissionArticleId = state.imagePermissionArticleId.takeIf { selectedStillExists },
       )
     }
   }
@@ -547,13 +556,14 @@ class ReaderViewModel(
       val resetFilter =
         if (state.selectedFilter == FeedFilter.FeedItem(feedUrl)) null else state.selectedFilter
       val selectedStillExists =
-        state.selectedArticleId != null && remainingArticles.any { it.id == state.selectedArticleId }
+        state.selectedArticleId != null &&
+          remainingArticles.any { it.id == state.selectedArticleId }
       state.copy(
         feeds = remainingFeeds,
         articles = remainingArticles,
         selectedFilter = resetFilter,
         selectedArticleId = if (selectedStillExists) state.selectedArticleId else null,
-        imagePermissionArticleId = if (selectedStillExists) state.imagePermissionArticleId else null,
+        imagePermissionArticleId = state.imagePermissionArticleId.takeIf { selectedStillExists },
       )
     }
     persistCurrentLibrary()
@@ -643,6 +653,10 @@ class ReaderViewModel(
     updatePreferences { it.copy(refreshOnOpen = enabled) }
   }
 
+  fun setQuietFeedWarning(warning: QuietFeedWarning) {
+    updatePreferences { it.copy(quietFeedWarning = warning) }
+  }
+
   fun setArticleOrder(order: ArticleOrder) {
     updatePreferences { it.copy(articleOrder = order) }
   }
@@ -669,7 +683,7 @@ class ReaderViewModel(
         feeds = updatedFeeds,
         articles = trimmed,
         selectedArticleId = if (selectedStillExists) state.selectedArticleId else null,
-        imagePermissionArticleId = if (selectedStillExists) state.imagePermissionArticleId else null,
+        imagePermissionArticleId = state.imagePermissionArticleId.takeIf { selectedStillExists },
       )
     }
     persistCurrentLibrary()
@@ -719,7 +733,7 @@ class ReaderViewModel(
             title = title,
             folderId = folderId,
             retentionEnabled = true,
-          )
+          ),
         )
       }
 
@@ -757,7 +771,7 @@ class ReaderViewModel(
             duplicateCount = duplicateCount,
             invalidCount = invalidCount,
             failures = failures,
-          )
+          ),
         )
       }
     }
@@ -840,16 +854,15 @@ class ReaderViewModel(
           feeds = state.feeds,
           articles = state.articles,
           folders = state.folders,
-        )
+        ),
       )
     }
   }
 
-  private fun friendlyMessage(error: Throwable): String =
-    when (error) {
-      is FeedException -> error.message
-      else -> error.message ?: "An unexpected error occurred."
-    }
+  private fun friendlyMessage(error: Throwable): String = when (error) {
+    is FeedException -> error.message
+    else -> error.message ?: "An unexpected error occurred."
+  }
 
   companion object {
     const val AUTO_REFRESH_INTERVAL_MS = 15L * 60L * 1000L

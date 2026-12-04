@@ -90,8 +90,8 @@ struct FeedbackView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("Found a problem or have an idea? Report a bug and Request a feature open a draft in your email app, addressed to Plain Text Office, with your app version, iOS version and device model filled in. Open contact form opens the contact form in your browser. Nothing is sent unless you send it.")
-                    Text("For a bug, include what you did, what happened, and the feed address if one is involved.")
+                    Text("Found a problem or have an idea? The email draft includes your app version, iOS version and device model. Nothing is sent until you send it.")
+                    Text("For a bug, say what you did, what happened, and the feed address if one is involved.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

@@ -12,12 +12,11 @@ object YouTubeAddress {
   private val hosts = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")
   private val idRegex = Regex("^[A-Za-z0-9_-]{1,64}$")
 
-  private fun parse(url: String): URI? =
-    try {
-      URI(url.trim())
-    } catch (_: Exception) {
-      null
-    }
+  private fun parse(url: String): URI? = try {
+    URI(url.trim())
+  } catch (_: Exception) {
+    null
+  }
 
   fun isYouTube(url: String): Boolean {
     val host = parse(url)?.host?.lowercase(Locale.ROOT) ?: return false
@@ -107,7 +106,11 @@ object MediaEntryContent {
    * A link that plays or opens an entry's attachment, such as a podcast episode. [labels]
    * gives the link text for audio, video, image and any other kind, in that order.
    */
-  fun enclosureHtml(url: String, type: String?, labels: EnclosureLabels = EnclosureLabels()): String? {
+  fun enclosureHtml(
+    url: String,
+    type: String?,
+    labels: EnclosureLabels = EnclosureLabels(),
+  ): String? {
     val address = url.trim()
     if (address.isEmpty()) return null
     val kind = type?.lowercase(Locale.ROOT).orEmpty()

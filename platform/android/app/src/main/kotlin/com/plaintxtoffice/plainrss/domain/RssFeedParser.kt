@@ -71,7 +71,8 @@ object RssFeedParser {
   private fun openTag(name: String, attributes: Attributes): String {
     val pairs = (0 until attributes.length)
       .map { index ->
-        val attributeName = attributes.getQName(index).takeIf { it.isNotEmpty() } ?: attributes.getLocalName(index)
+        val attributeName =
+          attributes.getQName(index).takeIf { it.isNotEmpty() } ?: attributes.getLocalName(index)
         attributeName to attributes.getValue(index)
       }
       .filterNot { (attributeName, _) -> attributeName.lowercase(Locale.ROOT).startsWith("xmlns") }
@@ -79,7 +80,11 @@ object RssFeedParser {
     return buildString {
       append('<').append(localName(name))
       for ((attributeName, value) in pairs) {
-        append(' ').append(localName(attributeName)).append("=\"").append(HtmlText.escapeHtml(value)).append('"')
+        append(
+          ' ',
+        ).append(
+          localName(attributeName),
+        ).append("=\"").append(HtmlText.escapeHtml(value)).append('"')
       }
       append('>')
     }
@@ -138,7 +143,7 @@ object RssFeedParser {
           return
         } else if (
           name in XHTML_ELEMENTS &&
-            attributes.valueIgnoreCase("type")?.lowercase(Locale.ROOT) == "xhtml"
+          attributes.valueIgnoreCase("type")?.lowercase(Locale.ROOT) == "xhtml"
         ) {
           xhtmlDepth = 0
           xhtmlMarkup.setLength(0)
@@ -151,9 +156,11 @@ object RssFeedParser {
           sawFeedRoot = true
           if (name == "feed") isInsideChannel = true
         }
+
         "channel" -> {
           isInsideChannel = true
         }
+
         "item", "entry" -> {
           isInsideItem = true
           currentItem = MutableParsedArticle()
@@ -164,6 +171,7 @@ object RssFeedParser {
           mediaThumbnail = null
           enclosure = null
         }
+
         "enclosure" -> {
           // RSS attachment, such as a podcast episode's audio file.
           val url = attributes.valueIgnoreCase("url")
@@ -171,15 +179,18 @@ object RssFeedParser {
             enclosure = url to attributes.valueIgnoreCase("type")
           }
         }
+
         "media:thumbnail" -> {
           val url = attributes.valueIgnoreCase("url")
           if (isInsideItem && mediaThumbnail == null && !url.isNullOrEmpty()) {
             mediaThumbnail = url
           }
         }
+
         "image", "textinput", "author", "source", "contributor" -> {
           if (!isInsideItem) nonItemDepth += 1
         }
+
         "link" -> {
           if (isInsideItem) {
             val href = attributes.valueIgnoreCase("href")?.trim()
@@ -235,10 +246,10 @@ object RssFeedParser {
         }
       } else if (
         isInsideChannel &&
-          element == "title" &&
-          text.isNotEmpty() &&
-          nonItemDepth == 0 &&
-          !hasFeedTitle
+        element == "title" &&
+        text.isNotEmpty() &&
+        nonItemDepth == 0 &&
+        !hasFeedTitle
       ) {
         feedTitle = HtmlText.decodeEntities(text)
         hasFeedTitle = true
@@ -248,6 +259,7 @@ object RssFeedParser {
         "image", "textinput", "author", "source", "contributor" -> {
           if (!isInsideItem && nonItemDepth > 0) nonItemDepth -= 1
         }
+
         "item", "entry" -> {
           currentItem?.let { item ->
             // Media RSS fills in only when the entry has no content of its own, as in YouTube feeds.
@@ -269,6 +281,7 @@ object RssFeedParser {
           currentItem = null
           isInsideItem = false
         }
+
         "channel", "feed" -> {
           isInsideChannel = false
         }
@@ -289,24 +302,32 @@ object RssFeedParser {
             } else {
               HtmlText.decodeEntities(text)
             }
+
         "link" -> if (item.link == null) item.link = text
+
         "guid", "id" -> item.guid = text
+
         "description", "summary", "content", "content:encoded", "encoded" -> {
           if (item.summary.isEmpty()) {
             item.summary =
               HtmlText.collapseWhitespace(HtmlText.decodeEntities(HtmlText.stripHtml(text)))
           }
-          if (element == "content" || element == "content:encoded" || element == "encoded" || item.contentHtml == null) {
+          if (element == "content" || element == "content:encoded" || element == "encoded" ||
+            item.contentHtml == null
+          ) {
             item.contentHtml = text
           }
         }
+
         "media:description" -> if (mediaDescription == null) mediaDescription = text
+
         "pubdate", "published" -> {
           RssDateParser.parse(text)?.let {
             item.publishedAt = it
             hasPrimaryDate = true
           }
         }
+
         "updated", "dc:date", "date" -> {
           if (!hasPrimaryDate) {
             RssDateParser.parse(text)?.let { item.publishedAt = it }
@@ -324,15 +345,14 @@ object RssFeedParser {
     var publishedAt: Long? = null
     var guid: String? = null
 
-    fun toParsedArticle(): ParsedArticle =
-      ParsedArticle(
-        title = title,
-        link = link,
-        summary = summary,
-        contentHtml = contentHtml,
-        publishedAt = publishedAt,
-        guid = guid,
-      )
+    fun toParsedArticle(): ParsedArticle = ParsedArticle(
+      title = title,
+      link = link,
+      summary = summary,
+      contentHtml = contentHtml,
+      publishedAt = publishedAt,
+      guid = guid,
+    )
   }
 }
 
@@ -450,20 +470,17 @@ object HtmlText {
   private val anyTagRegex = Regex("<[^>]+>")
   private val whitespaceRegex = Regex("\\s+")
 
-  fun escapeHtml(text: String): String =
-    text
-      .replace("&", "&amp;")
-      .replace("<", "&lt;")
-      .replace(">", "&gt;")
-      .replace("\"", "&quot;")
+  fun escapeHtml(text: String): String = text
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")
 
-  fun stripHtml(text: String): String =
-    text
-      .replace(blockClosingRegex, " ")
-      .replace(anyTagRegex, "")
+  fun stripHtml(text: String): String = text
+    .replace(blockClosingRegex, " ")
+    .replace(anyTagRegex, "")
 
-  fun collapseWhitespace(text: String): String =
-    text.trim().replace(whitespaceRegex, " ")
+  fun collapseWhitespace(text: String): String = text.trim().replace(whitespaceRegex, " ")
 
   fun decodeEntities(text: String): String {
     if (!text.contains('&')) return text
@@ -492,46 +509,64 @@ object HtmlText {
     return result.toString()
   }
 
-  fun decodeEntity(entity: String): String? =
-    when (entity) {
-      "amp" -> "&"
-      "lt" -> "<"
-      "gt" -> ">"
-      "quot" -> "\""
-      "apos" -> "'"
-      "nbsp" -> "\u00A0"
-      "ndash" -> "\u2013"
-      "mdash" -> "\u2014"
-      "lsquo" -> "\u2018"
-      "rsquo" -> "\u2019"
-      "ldquo" -> "\u201C"
-      "rdquo" -> "\u201D"
-      "hellip" -> "\u2026"
-      "copy" -> "\u00A9"
-      "reg" -> "\u00AE"
-      "trade" -> "\u2122"
-      "colon" -> ":"
-      "Tab" -> "\t"
-      "NewLine" -> "\n"
-      else -> {
-        if (!entity.startsWith("#")) {
-          null
-        } else {
-          val body = entity.substring(1)
-          val codePoint =
-            if (body.startsWith("x", ignoreCase = true)) {
-              body.substring(1).toIntOrNull(16)
-            } else {
-              body.toIntOrNull(10)
-            }
-          if (codePoint != null && Character.isValidCodePoint(codePoint)) {
-            String(Character.toChars(codePoint))
+  fun decodeEntity(entity: String): String? = when (entity) {
+    "amp" -> "&"
+
+    "lt" -> "<"
+
+    "gt" -> ">"
+
+    "quot" -> "\""
+
+    "apos" -> "'"
+
+    "nbsp" -> "\u00A0"
+
+    "ndash" -> "\u2013"
+
+    "mdash" -> "\u2014"
+
+    "lsquo" -> "\u2018"
+
+    "rsquo" -> "\u2019"
+
+    "ldquo" -> "\u201C"
+
+    "rdquo" -> "\u201D"
+
+    "hellip" -> "\u2026"
+
+    "copy" -> "\u00A9"
+
+    "reg" -> "\u00AE"
+
+    "trade" -> "\u2122"
+
+    "colon" -> ":"
+
+    "Tab" -> "\t"
+
+    "NewLine" -> "\n"
+
+    else -> {
+      if (!entity.startsWith("#")) {
+        null
+      } else {
+        val body = entity.substring(1)
+        val codePoint =
+          if (body.startsWith("x", ignoreCase = true)) {
+            body.substring(1).toIntOrNull(16)
           } else {
-            null
+            body.toIntOrNull(10)
           }
+        if (codePoint != null && Character.isValidCodePoint(codePoint)) {
+          String(Character.toChars(codePoint))
+        } else {
+          null
         }
       }
     }
+  }
 }
 
 /**
@@ -571,7 +606,8 @@ object FeedDiscovery {
     val result = mutableMapOf<String, String>()
     for (match in attributeRegex.findAll(tag)) {
       val key = match.groupValues[1].lowercase(Locale.ROOT)
-      val rawValue = match.groups[2]?.value ?: match.groups[3]?.value ?: match.groups[4]?.value ?: ""
+      val rawValue =
+        match.groups[2]?.value ?: match.groups[3]?.value ?: match.groups[4]?.value ?: ""
       if (!result.containsKey(key)) {
         result[key] = HtmlText.decodeEntities(rawValue)
       }

@@ -16,6 +16,9 @@ const val FEEDBACK_ADDRESS = "feedback@plaintxtoffice.com"
 /** Contact page that receives bug reports, feature requests, and privacy questions. */
 const val CONTACT_URL = "https://plaintxtoffice.com/contact/"
 
+/** The app's privacy policy page, the address the Play listing gives. */
+const val PRIVACY_URL = "https://plaintxtoffice.com/apps/plain-rss/privacy/"
+
 /** Kind of feedback a drafted email is about. */
 enum class FeedbackKind {
   BUG_REPORT,
@@ -34,7 +37,7 @@ fun openFeedbackEmail(context: Context, kind: FeedbackKind): Boolean {
     when (kind) {
       FeedbackKind.BUG_REPORT -> R.string.feedback_kind_bug
       FeedbackKind.FEATURE_REQUEST -> R.string.feedback_kind_feature
-    }
+    },
   )
   val intent = Intent(Intent.ACTION_SENDTO, "mailto:".toUri())
     .putExtra(Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_ADDRESS))
@@ -44,12 +47,20 @@ fun openFeedbackEmail(context: Context, kind: FeedbackKind): Boolean {
 }
 
 /** Opens [CONTACT_URL] in the browser. Returns false when no browser is available. */
-fun openContactForm(context: Context): Boolean =
-  start(context, Intent(Intent.ACTION_VIEW, CONTACT_URL.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+fun openContactForm(context: Context): Boolean = openInBrowser(context, CONTACT_URL)
+
+/** Opens [PRIVACY_URL] in the browser. Returns false when no browser is available. */
+fun openPrivacyPolicy(context: Context): Boolean = openInBrowser(context, PRIVACY_URL)
+
+private fun openInBrowser(context: Context, url: String): Boolean =
+  start(context, Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
 
 private fun packageInfo(context: Context): PackageInfo =
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-    context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+    context.packageManager.getPackageInfo(
+      context.packageName,
+      PackageManager.PackageInfoFlags.of(0),
+    )
   } else {
     context.packageManager.getPackageInfo(context.packageName, 0)
   }

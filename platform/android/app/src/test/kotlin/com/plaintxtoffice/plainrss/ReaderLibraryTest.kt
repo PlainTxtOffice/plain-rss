@@ -36,10 +36,34 @@ class ReaderLibraryTest {
   @Test
   fun trimFeedArticles_keepsNewestUnstarredAndAllStarredArticles() {
     val articles = listOf(
-      Article(guid = "1", feedUrl = "f", title = "Oldest Starred", publishedAt = 1_000L, isStarred = true),
-      Article(guid = "2", feedUrl = "f", title = "Old Unstarred", publishedAt = 2_000L, isStarred = false),
-      Article(guid = "3", feedUrl = "f", title = "Mid Unstarred", publishedAt = 3_000L, isStarred = false),
-      Article(guid = "4", feedUrl = "f", title = "New Unstarred", publishedAt = 4_000L, isStarred = false),
+      Article(
+        guid = "1",
+        feedUrl = "f",
+        title = "Oldest Starred",
+        publishedAt = 1_000L,
+        isStarred = true,
+      ),
+      Article(
+        guid = "2",
+        feedUrl = "f",
+        title = "Old Unstarred",
+        publishedAt = 2_000L,
+        isStarred = false,
+      ),
+      Article(
+        guid = "3",
+        feedUrl = "f",
+        title = "Mid Unstarred",
+        publishedAt = 3_000L,
+        isStarred = false,
+      ),
+      Article(
+        guid = "4",
+        feedUrl = "f",
+        title = "New Unstarred",
+        publishedAt = 4_000L,
+        isStarred = false,
+      ),
     )
 
     val trimmed = ReaderLibrary.trimFeedArticles(articles, feedUrl = "f", limit = 2)
@@ -56,7 +80,7 @@ class ReaderLibraryTest {
         summary = "Initial summary",
         isRead = true,
         isStarred = true,
-      )
+      ),
     )
     val incoming = listOf(
       ParsedArticle(title = "Updated Title", summary = "Updated summary", guid = "g1"),

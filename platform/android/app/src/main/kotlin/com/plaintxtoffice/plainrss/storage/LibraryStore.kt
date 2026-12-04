@@ -39,23 +39,22 @@ interface LibraryStore {
 class FileLibraryStore(private val file: File) : LibraryStore {
   private val mutex = Mutex()
 
-  override suspend fun load(): LibrarySnapshot =
-    withContext(Dispatchers.IO) {
-      mutex.withLock {
-        if (!file.exists()) {
-          return@withLock LibrarySnapshot()
-        }
-        val text = file.readText(Charsets.UTF_8)
-        if (text.isBlank()) {
-          return@withLock LibrarySnapshot()
-        }
-        try {
-          LibraryJsonCodec.decode(text)
-        } catch (e: Exception) {
-          throw IOException("The stored library file could not be read.", e)
-        }
+  override suspend fun load(): LibrarySnapshot = withContext(Dispatchers.IO) {
+    mutex.withLock {
+      if (!file.exists()) {
+        return@withLock LibrarySnapshot()
+      }
+      val text = file.readText(Charsets.UTF_8)
+      if (text.isBlank()) {
+        return@withLock LibrarySnapshot()
+      }
+      try {
+        LibraryJsonCodec.decode(text)
+      } catch (e: Exception) {
+        throw IOException("The stored library file could not be read.", e)
       }
     }
+  }
 
   override suspend fun save(snapshot: LibrarySnapshot) {
     withContext(Dispatchers.IO) {
@@ -90,9 +89,7 @@ class FileLibraryStore(private val file: File) : LibraryStore {
 /**
  * Non-persistent in-memory [LibraryStore] used for unit tests and temporary storage recovery mode.
  */
-class InMemoryLibraryStore(
-  initial: LibrarySnapshot = LibrarySnapshot(),
-) : LibraryStore {
+class InMemoryLibraryStore(initial: LibrarySnapshot = LibrarySnapshot()) : LibraryStore {
   private var current: LibrarySnapshot = initial
 
   override suspend fun load(): LibrarySnapshot = current
@@ -118,43 +115,43 @@ object LibraryJsonCodec {
         JSONObject().apply {
           put("id", id)
           put("name", name)
-        }
+        },
       )
     }
     root.put("folders", foldersArray)
 
     val feedsArray = JSONArray()
-    for ((url, title, lastFetchedAt, etag, lastModified, folderId, retentionEnabled, hasCustomTitle) in snapshot.feeds) {
+    for (feed in snapshot.feeds) {
       feedsArray.put(
         JSONObject().apply {
-          put("url", url)
-          put("title", title)
-          if (lastFetchedAt != null) put("lastFetchedAt", lastFetchedAt)
-          if (etag != null) put("etag", etag)
-          if (lastModified != null) put("lastModified", lastModified)
-          if (folderId != null) put("folderId", folderId)
-          put("retentionEnabled", retentionEnabled)
-          if (hasCustomTitle) put("customTitle", true)
-        }
+          put("url", feed.url)
+          put("title", feed.title)
+          feed.lastFetchedAt?.let { put("lastFetchedAt", it) }
+          feed.etag?.let { put("etag", it) }
+          feed.lastModified?.let { put("lastModified", it) }
+          feed.folderId?.let { put("folderId", it) }
+          put("retentionEnabled", feed.retentionEnabled)
+          if (feed.hasCustomTitle) put("customTitle", true)
+        },
       )
     }
     root.put("feeds", feedsArray)
 
     val articlesArray = JSONArray()
-    for ((guid, feedUrl, title, link, summary, contentHtml, publishedAt, isRead, isStarred, fetchedAt) in snapshot.articles) {
+    for (article in snapshot.articles) {
       articlesArray.put(
         JSONObject().apply {
-          put("guid", guid)
-          put("feedUrl", feedUrl)
-          put("title", title)
-          if (link != null) put("link", link)
-          put("summary", summary)
-          if (contentHtml != null) put("contentHtml", contentHtml)
-          if (publishedAt != null) put("publishedAt", publishedAt)
-          put("isRead", isRead)
-          put("isStarred", isStarred)
-          put("fetchedAt", fetchedAt)
-        }
+          put("guid", article.guid)
+          put("feedUrl", article.feedUrl)
+          put("title", article.title)
+          article.link?.let { put("link", it) }
+          put("summary", article.summary)
+          article.contentHtml?.let { put("contentHtml", it) }
+          article.publishedAt?.let { put("publishedAt", it) }
+          put("isRead", article.isRead)
+          put("isStarred", article.isStarred)
+          put("fetchedAt", article.fetchedAt)
+        },
       )
     }
     root.put("articles", articlesArray)
@@ -174,7 +171,7 @@ object LibraryJsonCodec {
         FeedFolder(
           id = item.getString("id"),
           name = item.getString("name"),
-        )
+        ),
       )
     }
 
@@ -186,13 +183,19 @@ object LibraryJsonCodec {
         Feed(
           url = item.getString("url"),
           title = item.getString("title"),
-          lastFetchedAt = if (item.has("lastFetchedAt") && !item.isNull("lastFetchedAt")) item.getLong("lastFetchedAt") else null,
+          lastFetchedAt = if (item.has("lastFetchedAt") &&
+            !item.isNull("lastFetchedAt")
+          ) {
+            item.getLong("lastFetchedAt")
+          } else {
+            null
+          },
           etag = item.optStringOrNull("etag"),
           lastModified = item.optStringOrNull("lastModified"),
           folderId = item.optStringOrNull("folderId"),
           retentionEnabled = item.optBoolean("retentionEnabled", true),
           hasCustomTitle = item.optBoolean("customTitle", false),
-        )
+        ),
       )
     }
 
@@ -208,11 +211,17 @@ object LibraryJsonCodec {
           link = item.optStringOrNull("link"),
           summary = item.optString("summary", ""),
           contentHtml = item.optStringOrNull("contentHtml"),
-          publishedAt = if (item.has("publishedAt") && !item.isNull("publishedAt")) item.getLong("publishedAt") else null,
+          publishedAt = if (item.has("publishedAt") &&
+            !item.isNull("publishedAt")
+          ) {
+            item.getLong("publishedAt")
+          } else {
+            null
+          },
           isRead = item.optBoolean("isRead", false),
           isStarred = item.optBoolean("isStarred", false),
           fetchedAt = item.optLong("fetchedAt", 0L),
-        )
+        ),
       )
     }
 

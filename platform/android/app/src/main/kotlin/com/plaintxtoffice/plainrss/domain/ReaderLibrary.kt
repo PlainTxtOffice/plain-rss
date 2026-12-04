@@ -30,11 +30,13 @@ object ReaderLibrary {
           val cmp = collator.compare(a.title, b.title)
           if (cmp != 0) return@sortedWith cmp
         }
+
         ArticleOrder.UNREAD -> {
           if (a.isRead != b.isRead) {
             return@sortedWith if (!a.isRead) -1 else 1
           }
         }
+
         ArticleOrder.NEWEST, ArticleOrder.OLDEST -> Unit
       }
 
@@ -102,11 +104,7 @@ object ReaderLibrary {
     return sorted.drop(maxOf(1, limit)).map { it.id }.toSet()
   }
 
-  fun trimFeedArticles(
-    allArticles: List<Article>,
-    feedUrl: String,
-    limit: Int,
-  ): List<Article> {
+  fun trimFeedArticles(allArticles: List<Article>, feedUrl: String, limit: Int): List<Article> {
     val feedArticles = allArticles.filter { it.feedUrl == feedUrl }
     val excessIds = excessArticles(feedArticles, limit)
     if (excessIds.isEmpty()) return allArticles
@@ -200,7 +198,7 @@ object ReaderLibrary {
     val sevenDaysMillis = 7L * 24L * 60L * 60L * 1000L
     if (
       display == DateDisplay.RELATIVE ||
-        (display == DateDisplay.AUTOMATIC && ageMillis in 0 until sevenDaysMillis)
+      (display == DateDisplay.AUTOMATIC && ageMillis in 0 until sevenDaysMillis)
     ) {
       if (ageMillis in 0 until 60_000L) return "Just now"
       return formatRelative(ageMillis)
@@ -248,7 +246,7 @@ object ReaderLibrary {
     failures: List<String>,
   ): String {
     val lines = mutableListOf(
-      if (addedCount == 1) "Added 1 feed." else "Added $addedCount feeds."
+      if (addedCount == 1) "Added 1 feed." else "Added $addedCount feeds.",
     )
     if (duplicateCount > 0) {
       lines.add(
@@ -256,7 +254,7 @@ object ReaderLibrary {
           "1 feed was already in your list."
         } else {
           "$duplicateCount feeds were already in your list."
-        }
+        },
       )
     }
     if (invalidCount > 0) {
@@ -265,7 +263,7 @@ object ReaderLibrary {
           "1 entry had an invalid URL and was skipped."
         } else {
           "$invalidCount entries had invalid URLs and were skipped."
-        }
+        },
       )
     }
     if (failures.isNotEmpty()) {

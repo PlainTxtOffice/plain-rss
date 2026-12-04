@@ -3,6 +3,9 @@ package com.plaintxtoffice.plainrss
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,10 +14,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.plaintxtoffice.plainrss.model.Article
 import com.plaintxtoffice.plainrss.model.Feed
+import com.plaintxtoffice.plainrss.model.QuietFeedWarning
 import com.plaintxtoffice.plainrss.model.ReaderPreferences
 import com.plaintxtoffice.plainrss.network.ReaderImageFetcher
 import com.plaintxtoffice.plainrss.ui.FeedbackDialog
 import com.plaintxtoffice.plainrss.ui.FeedbackKind
+import com.plaintxtoffice.plainrss.ui.PRIVACY_URL
 import com.plaintxtoffice.plainrss.ui.PlainRssScreen
 import com.plaintxtoffice.plainrss.ui.theme.PlainRssTheme
 import com.plaintxtoffice.plainrss.viewmodel.ReaderUiState
@@ -59,6 +64,7 @@ class PlainRssScreenTest {
           onArticleOrderChange = {},
           onFeedOrderChange = {},
           onDateDisplayChange = {},
+          onQuietFeedWarningChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
           onOpenExternalUrl = {},
@@ -81,7 +87,7 @@ class PlainRssScreenTest {
       ReaderUiState(
         isLoaded = true,
         feeds = listOf(Feed(url = "https://example.com/feed.xml", title = "Example Feed")),
-      )
+      ),
     )
 
     composeTestRule.setContent {
@@ -118,6 +124,7 @@ class PlainRssScreenTest {
           onArticleOrderChange = {},
           onFeedOrderChange = {},
           onDateDisplayChange = {},
+          onQuietFeedWarningChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
           onOpenExternalUrl = {},
@@ -163,7 +170,7 @@ class PlainRssScreenTest {
         isLoaded = true,
         feeds = listOf(sampleFeed),
         articles = listOf(sampleArticle),
-      )
+      ),
     )
 
     composeTestRule.setContent {
@@ -199,6 +206,7 @@ class PlainRssScreenTest {
           onArticleOrderChange = {},
           onFeedOrderChange = {},
           onDateDisplayChange = {},
+          onQuietFeedWarningChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
           onOpenExternalUrl = {},
@@ -220,6 +228,7 @@ class PlainRssScreenTest {
   fun feedbackDialog_draftsEmailByKindAndReportsMissingApps() {
     val emailKinds = mutableListOf<FeedbackKind>()
     var emailAvailable = true
+    var privacyRequests = 0
     composeTestRule.setContent {
       PlainRssTheme {
         FeedbackDialog(
@@ -228,6 +237,10 @@ class PlainRssScreenTest {
             emailAvailable
           },
           onOpenContactForm = { false },
+          onOpenPrivacyPolicy = {
+            privacyRequests++
+            false
+          },
           onDismiss = {},
         )
       }
@@ -246,6 +259,102 @@ class PlainRssScreenTest {
 
     composeTestRule.onNodeWithTag("feedbackContactFormButton").performClick()
     composeTestRule.onNodeWithTag("feedbackError").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("feedbackPrivacyPolicyButton").performClick()
+    assertEquals(1, privacyRequests)
+    composeTestRule
+      .onNodeWithText("No browser is available. The privacy policy is at $PRIVACY_URL.")
+      .assertIsDisplayed()
     composeTestRule.onNodeWithTag("feedbackDone").assertIsDisplayed()
+  }
+
+  @Test
+  fun feedList_warnsAboutQuietFeedsAndArticlesShowTheUnreadDot() {
+    val now = System.currentTimeMillis()
+    val day = 24L * 60 * 60 * 1000
+    val quietFeed =
+      Feed(url = "https://quiet.example/feed", title = "Quiet Feed", lastFetchedAt = now)
+    val emptyFeed =
+      Feed(url = "https://empty.example/feed", title = "Empty Feed", lastFetchedAt = now)
+    val unread =
+      Article(
+        guid = "unread",
+        feedUrl = quietFeed.url,
+        title = "Unread Story",
+        publishedAt =
+          now - 200 * day,
+      )
+    val read = Article(
+      guid = "read",
+      feedUrl = quietFeed.url,
+      title = "Read Story",
+      publishedAt = now - 201 * day,
+      isRead = true,
+    )
+    var currentState by mutableStateOf(
+      ReaderUiState(
+        isLoaded = true,
+        feeds = listOf(quietFeed, emptyFeed),
+        articles = listOf(unread, read),
+      ),
+    )
+
+    composeTestRule.setContent {
+      PlainRssTheme {
+        PlainRssScreen(
+          uiState = currentState,
+          imageFetcher = fakeImageFetcher,
+          onSelectFilter = { filter -> currentState = currentState.copy(selectedFilter = filter) },
+          onSelectArticle = {},
+          onSearchQueryChange = {},
+          onToggleArticleRead = {},
+          onToggleArticleStarred = {},
+          onMarkVisibleAsRead = {},
+          onAllowImages = {},
+          onHideImages = {},
+          onAddFeed = { null },
+          onRefreshAll = {},
+          onRenameFeed = { _, _ -> },
+          onMoveFeedToFolder = { _, _ -> },
+          onToggleFolderCollapsed = {},
+          onRemoveFeed = {},
+          onSaveFolder = { _, _ -> null },
+          onRemoveFolder = {},
+          onRetentionChange = {},
+          onApplyRetentionToAll = {},
+          onRefreshOnOpenChange = {},
+          onArticleOrderChange = {},
+          onFeedOrderChange = {},
+          onDateDisplayChange = {},
+          onQuietFeedWarningChange = { warning ->
+            currentState =
+              currentState.copy(
+                preferences = currentState.preferences.copy(quietFeedWarning = warning),
+              )
+          },
+          onRequestImportOpml = {},
+          onRequestExportOpml = {},
+          onOpenExternalUrl = {},
+          onClearErrorMessage = {},
+          onClearImportSummary = {},
+          onRetryStorage = {},
+          onContinueWithoutSaving = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("No articles").assertIsDisplayed()
+    composeTestRule.onNodeWithText("No new articles since", substring = true).assertIsDisplayed()
+
+    currentState = currentState.copy(
+      preferences = currentState.preferences.copy(quietFeedWarning = QuietFeedWarning.OFF),
+    )
+    composeTestRule.onNodeWithTag("quietFeedWarning").assertDoesNotExist()
+
+    composeTestRule.onNodeWithText("Quiet Feed").performClick()
+    composeTestRule.onNodeWithTag("unreadDot_unread", useUnmergedTree = true).assertExists()
+    composeTestRule.onNodeWithTag("readDot_read", useUnmergedTree = true).assertExists()
+    composeTestRule.onNodeWithText("Unread Story")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unread"))
   }
 }

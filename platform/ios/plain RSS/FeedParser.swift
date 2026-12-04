@@ -79,16 +79,7 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
         currentElement = elementName.lowercased()
         currentText = ""
 
-        if isInsideItem {
-            if Self.nestedItemElements.contains(currentElement) {
-                itemNestedDepth += 1
-            } else if itemNestedDepth > 0 {
-                return
-            } else if Self.xhtmlElements.contains(currentElement), attributeDict["type"]?.lowercased() == "xhtml" {
-                xhtml = (0, "")
-                return
-            }
-        }
+        if isInsideItem, skipsInsideItem(attributes: attributeDict) { return }
 
         switch currentElement {
         case "rss", "feed", "rdf:rdf":
@@ -97,14 +88,7 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
         case "channel":
             isInsideChannel = true
         case "item", "entry":
-            isInsideItem = true
-            currentItem = ParsedArticle()
-            currentLinkIsAlternate = false
-            hasPrimaryDate = false
-            itemNestedDepth = 0
-            mediaDescription = nil
-            mediaThumbnail = nil
-            enclosure = nil
+            startItem()
         case "enclosure":
             // RSS attachment, such as a podcast episode's audio file.
             if isInsideItem, enclosure == nil, let url = attributeDict["url"], !url.isEmpty {
@@ -117,20 +101,49 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
         case "image", "textinput", "author", "source", "contributor":
             if !isInsideItem { nonItemDepth += 1 }
         case "link":
-            // Atom entries can carry several links; only the alternate one is the article page.
-            if isInsideItem, let href = attributeDict["href"] {
-                let rel = (attributeDict["rel"] ?? "alternate").lowercased()
-                if rel == "alternate", !currentLinkIsAlternate {
-                    currentItem?.link = href
-                    currentLinkIsAlternate = true
-                } else if rel == "enclosure" {
-                    if enclosure == nil, !href.isEmpty { enclosure = (href, attributeDict["type"]) }
-                } else if currentItem?.link == nil, rel != "self" {
-                    currentItem?.link = href
-                }
-            }
+            if isInsideItem, let href = attributeDict["href"] { startLink(href, attributes: attributeDict) }
         default:
             break
+        }
+    }
+
+    /// Tracks an element that opens inside an entry. Returns true when the element is handled here and the
+    /// caller should go no further: a field of the entry's source or author, or the start of xhtml markup.
+    private func skipsInsideItem(attributes: [String: String]) -> Bool {
+        if Self.nestedItemElements.contains(currentElement) {
+            itemNestedDepth += 1
+            return false
+        }
+        if itemNestedDepth > 0 { return true }
+        if Self.xhtmlElements.contains(currentElement), attributes["type"]?.lowercased() == "xhtml" {
+            xhtml = (0, "")
+            return true
+        }
+        return false
+    }
+
+    /// Starts a new `item` or `entry`, forgetting everything about the previous one.
+    private func startItem() {
+        isInsideItem = true
+        currentItem = ParsedArticle()
+        currentLinkIsAlternate = false
+        hasPrimaryDate = false
+        itemNestedDepth = 0
+        mediaDescription = nil
+        mediaThumbnail = nil
+        enclosure = nil
+    }
+
+    /// Atom entries can carry several links; only the alternate one is the article page.
+    private func startLink(_ href: String, attributes: [String: String]) {
+        let rel = (attributes["rel"] ?? "alternate").lowercased()
+        if rel == "alternate", !currentLinkIsAlternate {
+            currentItem?.link = href
+            currentLinkIsAlternate = true
+        } else if rel == "enclosure" {
+            if enclosure == nil, !href.isEmpty { enclosure = (href, attributes["type"]) }
+        } else if currentItem?.link == nil, rel != "self" {
+            currentItem?.link = href
         }
     }
 

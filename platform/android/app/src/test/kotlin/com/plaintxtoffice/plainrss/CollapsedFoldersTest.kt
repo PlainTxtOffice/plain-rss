@@ -36,12 +36,11 @@ class CollapsedFoldersTest {
     Dispatchers.resetMain()
   }
 
-  private fun viewModel() =
-    ReaderViewModel(
-      primaryStore = InMemoryLibraryStore(),
-      preferencesRepository = preferences,
-      feedFetcher = TitleFeedFetcher(),
-    )
+  private fun viewModel() = ReaderViewModel(
+    primaryStore = InMemoryLibraryStore(),
+    preferencesRepository = preferences,
+    feedFetcher = TitleFeedFetcher(),
+  )
 
   @Test
   fun toggling_isSavedAndUndoneByASecondToggle() = runTest {

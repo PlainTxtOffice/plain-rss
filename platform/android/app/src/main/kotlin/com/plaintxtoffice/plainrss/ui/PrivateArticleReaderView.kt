@@ -122,12 +122,11 @@ fun PrivateArticleReaderView(
   }
 }
 
-private fun emptyBlockedResponse(): WebResourceResponse =
-  WebResourceResponse(
-    "text/plain",
-    "UTF-8",
-    403,
-    "Blocked",
-    mapOf("Cache-Control" to "no-store"),
-    ByteArrayInputStream(ByteArray(0)),
-  )
+private fun emptyBlockedResponse(): WebResourceResponse = WebResourceResponse(
+  "text/plain",
+  "UTF-8",
+  403,
+  "Blocked",
+  mapOf("Cache-Control" to "no-store"),
+  ByteArrayInputStream(ByteArray(0)),
+)

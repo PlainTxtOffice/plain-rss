@@ -104,6 +104,7 @@ object OpmlParser {
       val name = (qName?.takeIf { it.isNotEmpty() } ?: localName ?: "").lowercase(Locale.ROOT)
       when (name) {
         "opml" -> sawOpmlRoot = true
+
         "outline" -> {
           val titleAttr = attributes.valueIgnoreCase("title")?.trim()?.takeIf { it.isNotEmpty() }
           val textAttr = attributes.valueIgnoreCase("text")?.trim()?.takeIf { it.isNotEmpty() }
@@ -119,7 +120,7 @@ object OpmlParser {
                 title = title ?: xmlUrl,
                 url = xmlUrl,
                 folder = enclosing,
-              )
+              ),
             )
             folderStack.addLast(enclosing)
           }

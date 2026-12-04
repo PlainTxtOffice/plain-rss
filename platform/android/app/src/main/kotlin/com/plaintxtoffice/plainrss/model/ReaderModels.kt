@@ -38,10 +38,7 @@ data class Article(
 /**
  * Represents a user-created folder for organizing feeds.
  */
-data class FeedFolder(
-  val id: String,
-  val name: String,
-)
+data class FeedFolder(val id: String, val name: String)
 
 /**
  * Filter applied to the article list.
@@ -66,7 +63,8 @@ enum class ArticleOrder(private val legacyLabel: String) {
   NEWEST("Newest first"),
   OLDEST("Oldest first"),
   TITLE("Title"),
-  UNREAD("Unread first");
+  UNREAD("Unread first"),
+  ;
 
   companion object {
     /** Returns the entry for a persisted [value] (enum name or legacy label), or the default. */
@@ -85,7 +83,8 @@ enum class ArticleOrder(private val legacyLabel: String) {
 enum class FeedOrder(private val legacyLabel: String) {
   TITLE("Title"),
   UNREAD("Unread count"),
-  UPDATED("Recently refreshed");
+  UPDATED("Recently refreshed"),
+  ;
 
   companion object {
     /** Returns the entry for a persisted [value] (enum name or legacy label), or the default. */
@@ -105,12 +104,32 @@ enum class DateDisplay(private val legacyLabel: String) {
   AUTOMATIC("Relative, then date"),
   RELATIVE("Relative"),
   DATE("Date"),
-  DATE_TIME("Date and time");
+  DATE_TIME("Date and time"),
+  ;
 
   companion object {
     /** Returns the entry for a persisted [value] (enum name or legacy label), or the default. */
     fun fromStoredValue(value: String?): DateDisplay =
       entries.firstOrNull { it.name == value || it.legacyLabel == value } ?: AUTOMATIC
+  }
+}
+
+/**
+ * How long a feed may go without a new article before the feed list warns that it has gone quiet.
+ * Preferences persist the enum [name].
+ */
+enum class QuietFeedWarning(val days: Int) {
+  OFF(0),
+  ONE_MONTH(30),
+  THREE_MONTHS(90),
+  SIX_MONTHS(180),
+  ONE_YEAR(365),
+  ;
+
+  companion object {
+    /** Returns the entry for a persisted [value], or the default of three months. */
+    fun fromStoredValue(value: String?): QuietFeedWarning =
+      entries.firstOrNull { it.name == value } ?: THREE_MONTHS
   }
 }
 
@@ -126,6 +145,7 @@ data class ReaderPreferences(
   val lastAutoRefreshMillis: Long = 0L,
   /** Folder ids whose feeds are hidden in the feed list; [UNFILED_FOLDER_ID] stands for Unfiled. */
   val collapsedFolders: Set<String> = emptySet(),
+  val quietFeedWarning: QuietFeedWarning = QuietFeedWarning.THREE_MONTHS,
 ) {
   companion object {
     const val UNFILED_FOLDER_ID = "unfiled"
@@ -137,10 +157,7 @@ data class ReaderPreferences(
 /**
  * Parsed feed metadata and articles produced by [com.plaintxtoffice.plainrss.domain.RssFeedParser].
  */
-data class ParsedFeed(
-  val title: String,
-  val articles: List<ParsedArticle>,
-)
+data class ParsedFeed(val title: String, val articles: List<ParsedArticle>)
 
 /**
  * Single parsed article entry from an RSS or Atom document.
@@ -174,11 +191,7 @@ sealed interface FeedFetchResult {
 /**
  * Subscription entry read from or written to an OPML document.
  */
-data class OpmlFeed(
-  val title: String,
-  val url: String,
-  val folder: String? = null,
-)
+data class OpmlFeed(val title: String, val url: String, val folder: String? = null)
 
 /**
  * Domain error thrown when a feed document cannot be parsed.
@@ -198,7 +211,9 @@ sealed class FeedException(override val message: String) : Exception(message) {
   class TooLarge : FeedException("That feed is too large to download.")
   class NoFeedFound : FeedException("No RSS or Atom feed was found at that address.")
   class InsecureConnection :
-    FeedException("Android blocks insecure http:// connections. Use the https:// version of the feed URL.")
+    FeedException(
+      "Android blocks insecure http:// connections. Use the https:// version of the feed URL.",
+    )
 }
 
 /**

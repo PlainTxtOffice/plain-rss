@@ -2,6 +2,7 @@ package com.plaintxtoffice.plainrss.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,7 @@ import com.plaintxtoffice.plainrss.model.ArticleOrder
 import com.plaintxtoffice.plainrss.model.DateDisplay
 import com.plaintxtoffice.plainrss.model.FeedFolder
 import com.plaintxtoffice.plainrss.model.FeedOrder
+import com.plaintxtoffice.plainrss.model.QuietFeedWarning
 import com.plaintxtoffice.plainrss.model.ReaderPreferences
 import kotlinx.coroutines.launch
 
@@ -57,10 +59,7 @@ import kotlinx.coroutines.launch
  * Dialog for subscribing to a new RSS or Atom feed URL.
  */
 @Composable
-fun AddFeedDialog(
-  onDismiss: () -> Unit,
-  onAddFeed: suspend (String) -> String?,
-) {
+fun AddFeedDialog(onDismiss: () -> Unit, onAddFeed: suspend (String) -> String?) {
   var urlText by rememberSaveable { mutableStateOf("") }
   var isAdding by remember { mutableStateOf(false) }
   var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -172,7 +171,13 @@ fun FolderManagerDialog(
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Text(
-          text = if (editingFolderId == null) stringResource(R.string.folder_new_heading) else stringResource(R.string.folder_rename_heading),
+          text = if (editingFolderId ==
+            null
+          ) {
+            stringResource(R.string.folder_new_heading)
+          } else {
+            stringResource(R.string.folder_rename_heading)
+          },
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.SemiBold,
         )
@@ -199,7 +204,15 @@ fun FolderManagerDialog(
             },
             modifier = Modifier.testTag("saveFolderButton"),
           ) {
-            Text(if (editingFolderId == null) stringResource(R.string.action_create_folder) else stringResource(R.string.action_save_folder_name))
+            Text(
+              if (editingFolderId ==
+                null
+              ) {
+                stringResource(R.string.action_create_folder)
+              } else {
+                stringResource(R.string.action_save_folder_name)
+              },
+            )
           }
           if (editingFolderId != null) {
             OutlinedButton(
@@ -207,7 +220,7 @@ fun FolderManagerDialog(
                 editingFolderId = null
                 folderName = ""
                 errorText = null
-              }
+              },
             ) {
               Text(stringResource(R.string.action_cancel_rename))
             }
@@ -243,7 +256,7 @@ fun FolderManagerDialog(
                   editingFolderId = id
                   folderName = name
                   errorText = null
-                }
+                },
               ) {
                 Text(stringResource(R.string.action_rename))
               }
@@ -256,7 +269,7 @@ fun FolderManagerDialog(
                   }
                 },
                 colors = ButtonDefaults.textButtonColors(
-                  contentColor = MaterialTheme.colorScheme.error
+                  contentColor = MaterialTheme.colorScheme.error,
                 ),
               ) {
                 Text(stringResource(R.string.action_remove))
@@ -281,7 +294,8 @@ fun FolderManagerDialog(
 }
 
 /**
- * Dialog for configuring reader retention, auto-refresh, and sorting/date display preferences.
+ * Dialog for configuring reader retention, auto-refresh, the quiet-feed warning, and
+ * sorting/date display preferences. [onOpenPrivacyPolicy] opens the privacy policy page.
  */
 @Composable
 fun SettingsDialog(
@@ -293,6 +307,8 @@ fun SettingsDialog(
   onArticleOrderChange: (ArticleOrder) -> Unit,
   onFeedOrderChange: (FeedOrder) -> Unit,
   onDateDisplayChange: (DateDisplay) -> Unit,
+  onQuietFeedWarningChange: (QuietFeedWarning) -> Unit,
+  onOpenPrivacyPolicy: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   var confirmApplyRetention by remember { mutableStateOf(false) }
@@ -307,12 +323,12 @@ fun SettingsDialog(
           stringResource(
             R.string.apply_retention_dialog_title,
             preferences.articleRetention,
-          )
+          ),
         )
       },
       text = {
         Text(
-          stringResource(R.string.apply_retention_dialog_message)
+          stringResource(R.string.apply_retention_dialog_message),
         )
       },
       confirmButton = {
@@ -363,7 +379,7 @@ fun SettingsDialog(
           onClick = { confirmApplyRetention = true },
           enabled = hasFeeds,
           colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = MaterialTheme.colorScheme.error
+            contentColor = MaterialTheme.colorScheme.error,
           ),
           modifier = Modifier.fillMaxWidth(),
         ) {
@@ -400,6 +416,14 @@ fun SettingsDialog(
             onCheckedChange = onRefreshOnOpenChange,
           )
         }
+        DropdownSelector(
+          label = stringResource(R.string.settings_quiet_feeds),
+          selectedLabel = preferences.quietFeedWarning.displayLabel(),
+          options = QuietFeedWarning.entries,
+          optionLabel = { it.displayLabel() },
+          onSelect = onQuietFeedWarningChange,
+          modifier = Modifier.testTag("quietFeedWarningPicker"),
+        )
         Text(
           text = stringResource(R.string.settings_refresh_note),
           style = MaterialTheme.typography.bodySmall,
@@ -452,11 +476,13 @@ fun SettingsDialog(
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
-          text = stringResource(R.string.settings_storage_cache_note),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        TextButton(
+          onClick = onOpenPrivacyPolicy,
+          contentPadding = PaddingValues(0.dp),
+          modifier = Modifier.testTag("settingsPrivacyLink"),
+        ) {
+          Text(stringResource(R.string.settings_privacy_link))
+        }
 
         HorizontalDivider()
 
@@ -487,12 +513,13 @@ private fun <T> DropdownSelector(
   options: List<T>,
   optionLabel: @Composable (T) -> String,
   onSelect: (T) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   var expanded by remember { mutableStateOf(false) }
   ExposedDropdownMenuBox(
     expanded = expanded,
     onExpandedChange = { expanded = it },
-    modifier = Modifier.fillMaxWidth(),
+    modifier = modifier.fillMaxWidth(),
   ) {
     OutlinedTextField(
       value = selectedLabel,
@@ -522,96 +549,20 @@ private fun <T> DropdownSelector(
   }
 }
 
-/**
- * Offline privacy policy dialog matching the repository's privacy policy.
- */
-@Composable
-fun PrivacyPolicyDialog(
-  onOpenContactUrl: (String) -> Unit,
-  onDismiss: () -> Unit,
-) {
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.action_privacy)) },
-    text = {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .testTag("privacyPolicyContent"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Text(
-          text = stringResource(R.string.app_name),
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-          text = stringResource(R.string.privacy_updated),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        PolicySection(
-          heading = stringResource(R.string.privacy_on_device_heading),
-          body = stringResource(R.string.privacy_on_device_body),
-        )
-        PolicySection(
-          heading = stringResource(R.string.privacy_servers_heading),
-          body = stringResource(R.string.privacy_servers_body),
-        )
-        PolicySection(
-          heading = stringResource(R.string.privacy_links_heading),
-          body = stringResource(R.string.privacy_links_body),
-        )
-        PolicySection(
-          heading = stringResource(R.string.privacy_removing_heading),
-          body = stringResource(R.string.privacy_removing_body),
-        )
-        PolicySection(
-          heading = stringResource(R.string.privacy_developer_heading),
-          body = stringResource(R.string.privacy_developer_body),
-        )
-        PolicySection(
-          heading = stringResource(R.string.privacy_feedback_heading),
-          body = stringResource(R.string.privacy_feedback_body),
-        )
-        PolicySection(
-          heading = stringResource(R.string.privacy_questions_heading),
-          body = stringResource(R.string.privacy_questions_body),
-        )
-        TextButton(
-          onClick = { onOpenContactUrl(CONTACT_URL) },
-          modifier = Modifier.testTag("privacyContactLink"),
-        ) {
-          Text(stringResource(R.string.privacy_contact_link))
-        }
-      }
-    },
-    confirmButton = {
-      TextButton(
-        onClick = onDismiss,
-        modifier = Modifier.testTag("privacyPolicyDone"),
-      ) {
-        Text(stringResource(R.string.action_done))
-      }
-    },
-  )
-}
-
-private enum class FeedbackError { NO_EMAIL_APP, NO_BROWSER }
+private enum class FeedbackError { NO_EMAIL_APP, NO_BROWSER, NO_BROWSER_FOR_PRIVACY }
 
 /**
- * Feedback dialog offering an email draft for a bug report or feature request, and the contact
- * form.
+ * Feedback dialog offering an email draft for a bug report or feature request, the contact form,
+ * and the privacy policy page.
  *
- * [onSendEmail] and [onOpenContactForm] return false when nothing on the device can handle the
- * request; the dialog then shows an error line naming the other option.
+ * [onSendEmail], [onOpenContactForm] and [onOpenPrivacyPolicy] return false when nothing on the
+ * device can handle the request; the dialog then shows an error line.
  */
 @Composable
 fun FeedbackDialog(
   onSendEmail: (FeedbackKind) -> Boolean,
   onOpenContactForm: () -> Boolean,
+  onOpenPrivacyPolicy: () -> Boolean,
   onDismiss: () -> Unit,
 ) {
   var error by rememberSaveable { mutableStateOf<FeedbackError?>(null) }
@@ -664,9 +615,27 @@ fun FeedbackDialog(
         ) {
           Text(stringResource(R.string.action_open_contact_form))
         }
+        TextButton(
+          onClick = {
+            error =
+              if (onOpenPrivacyPolicy()) null else FeedbackError.NO_BROWSER_FOR_PRIVACY
+          },
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("feedbackPrivacyPolicyButton"),
+        ) {
+          Text(stringResource(R.string.action_privacy))
+        }
         val errorMessage = when (error) {
           FeedbackError.NO_EMAIL_APP -> stringResource(R.string.feedback_no_email_app)
+
           FeedbackError.NO_BROWSER -> stringResource(R.string.feedback_no_browser)
+
+          FeedbackError.NO_BROWSER_FOR_PRIVACY -> stringResource(
+            R.string.privacy_link_failed_message,
+            PRIVACY_URL,
+          )
+
           null -> null
         }
         if (errorMessage != null) {
@@ -690,22 +659,6 @@ fun FeedbackDialog(
   )
 }
 
-@Composable
-private fun PolicySection(heading: String, body: String) {
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Text(
-      text = heading,
-      style = MaterialTheme.typography.titleSmall,
-      fontWeight = FontWeight.SemiBold,
-    )
-    Text(
-      text = body,
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-  }
-}
-
 /**
  * Recovery screen displayed when the persistent library file cannot be opened.
  */
@@ -721,7 +674,7 @@ fun StorageRecoveryDialog(
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-          stringResource(R.string.storage_recovery_message)
+          stringResource(R.string.storage_recovery_message),
         )
         Text(
           text = errorDetail,

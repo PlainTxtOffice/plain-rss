@@ -52,123 +52,259 @@ nonisolated struct ReaderDocument {
 /// Reconstructs a small HTML vocabulary. No publisher CSS, attributes, executable markup,
 /// namespaces, raw text elements, URLs or document controls enter the generated document.
 nonisolated enum ReaderSanitizer {
-    static let formatting: Set<String> = ["p", "div", "span", "br", "hr", "strong", "b", "em", "i", "u", "s", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre", "code", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "figure", "figcaption", "a"]
+    static let formatting: Set<String> = [
+        "p", "div", "span", "br", "hr", "strong", "b", "em", "i", "u", "s", "h1", "h2", "h3", "h4", "h5", "h6",
+        "ul", "ol", "li", "blockquote", "pre", "code", "table", "thead", "tbody", "tfoot", "tr", "td", "th",
+        "figure", "figcaption", "a",
+    ]
     static let discarded: Set<String> = ["script", "style", "iframe", "object", "embed", "svg", "math", "form", "video", "audio", "template", "noscript", "textarea", "title", "xmp", "plaintext"]
     static let rawText: Set<String> = ["script", "style", "template", "noscript", "textarea", "title", "xmp", "plaintext"]
-    static func escaped(_ s: String) -> String {
-        s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+    static func escaped(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
     // Deliberately small named-entity vocabulary; unknown entities remain harmless literal text.
-    static func decoded(_ s: String) -> String {
-        let chars = Array(s); var result = ""; var i = 0
+    static func decoded(_ text: String) -> String {
+        let chars = Array(text); var result = ""; var index = 0
         let named = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "colon": ":", "Tab": "\t", "NewLine": "\n"]
-        while i < chars.count {
-            if chars[i] == "&", let end = chars[(i + 1)...].prefix(16).firstIndex(of: ";") {
-                let name = String(chars[(i + 1)..<end]); var replacement = named[name] ?? String.decodeEntity(name).map(String.init)
+        while index < chars.count {
+            if chars[index] == "&", let end = chars[(index + 1)...].prefix(16).firstIndex(of: ";") {
+                let name = String(chars[(index + 1)..<end]); var replacement = named[name] ?? String.decodeEntity(name).map(String.init)
                 if name.hasPrefix("#") {
                     let hex = name.lowercased().hasPrefix("#x")
-                    if let n = UInt32(name.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10), let scalar = UnicodeScalar(n) { replacement = String(scalar) }
+                    if let code = UInt32(name.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10), let scalar = UnicodeScalar(code) { replacement = String(scalar) }
                 }
-                if let replacement { result += replacement; i = end + 1; continue }
+                if let replacement { result += replacement; index = end + 1; continue }
             }
-            result.append(chars[i]); i += 1
+            result.append(chars[index]); index += 1
         }
         return result
     }
     static func document(_ input: ReaderInput, generation: String = UUID().uuidString.lowercased()) -> ReaderDocument {
-        var images: [URL: URL] = [:]; var links: [URL: URL] = [:]
-        var output = ""; let c = Array(input.body.prefix(500_000)); var i = 0
-        var suppressed: [String] = []
-        while i < c.count {
-            guard c[i] == "<" else {
-                let start = i; while i < c.count && c[i] != "<" { i += 1 }
-                if suppressed.isEmpty { output += escaped(decoded(String(c[start..<i]))) }
+        var scanner = MarkupScanner(input.body.prefix(500_000))
+        var body = BodyBuilder(input: input, generation: generation)
+        while !scanner.isAtEnd {
+            guard scanner.atTagOpening else {
+                body.addText(scanner.readText())
                 continue
             }
-            if String(c[i..<min(i + 4, c.count)]) == "<!--" {
-                i += 4
-                while i + 2 < c.count && String(c[i...i + 2]) != "-->" { i += 1 }
-                i = min(c.count, i + 3); continue
-            }
+            if scanner.skipComment() { continue }
             // A '<' that does not start a tag, comment, or declaration ("a < b", "<3") is text.
-            let lead = i + 1 < c.count && c[i + 1] == "/" ? i + 2 : i + 1
-            guard lead < c.count, c[lead].isASCII, c[lead].isLetter || c[lead] == "!" || c[lead] == "?" else {
-                if suppressed.isEmpty { output += "&lt;" }
-                i += 1; continue
-            }
-            i += 1; var closing = false
-            if i < c.count && c[i] == "/" { closing = true; i += 1 }
-            let nameStart = i
-            while i < c.count && (c[i].isASCII && (c[i].isLetter || c[i].isNumber)) { i += 1 }
-            let name = String(c[nameStart..<i]).lowercased()
-            var attributes: [String: String] = [:]; var complete = false; var selfClosing = false
-            while i < c.count {
-                while i < c.count && c[i].isWhitespace { i += 1 }
-                if i >= c.count { break }
-                if c[i] == ">" { selfClosing = c[i - 1] == "/"; i += 1; complete = true; break }
-                if c[i] == "/" { i += 1; continue }
-                let start = i
-                while i < c.count && !c[i].isWhitespace && !["=", ">", "/"].contains(c[i]) { i += 1 }
-                if i == start { i += 1; continue }
-                let key = String(c[start..<i]).lowercased()
-                while i < c.count && c[i].isWhitespace { i += 1 }
-                var value = ""
-                if i < c.count && c[i] == "=" {
-                    i += 1; while i < c.count && c[i].isWhitespace { i += 1 }
-                    if i < c.count && ["'", "\""].contains(c[i]) {
-                        let quote = c[i]; i += 1; let start = i
-                        while i < c.count && c[i] != quote { i += 1 }
-                        value = String(c[start..<i]); if i < c.count { i += 1 }
-                    } else {
-                        let start = i
-                        while i < c.count && !c[i].isWhitespace && c[i] != ">" { i += 1 }
-                        value = String(c[start..<i])
-                    }
-                }
-                if attributes[key] == nil { attributes[key] = decoded(value) }
-            }
-            guard complete else { break }
-            if !suppressed.isEmpty {
-                if closing && name == suppressed.last { suppressed.removeLast() }
-                else if !closing && name == suppressed.last { suppressed.append(name) }
+            guard scanner.startsTag else {
+                body.addLessThan()
+                scanner.skipCharacter()
                 continue
             }
-            if discarded.contains(name) {
-                // "<iframe … />" has no closing tag to wait for. Elements whose content is raw text keep
-                // waiting, so a script's source never shows as article text.
-                let endsItself = name == "embed" || (selfClosing && !rawText.contains(name))
-                if !closing && !endsItself { suppressed.append(name) }
-                continue
-            }
-            if name == "img", !closing {
-                let alt = escaped(attributes["alt"] ?? "Image")
-                if input.allowsImages, images.count < 40,
-                   let value = attributes["src"], let remote = ReaderURL.allowed(value, relativeTo: input.baseURL).map(ReaderURL.secured),
-                   let local = URL(string: "rss-image://\(generation)/\(images.count)") {
-                    images[local] = remote; output += "<img src=\"\(local.absoluteString)\" alt=\"\(alt)\">"
-                } else { output += "<span> [\(alt)] </span>" }
-                continue
-            }
-            guard formatting.contains(name) else { continue }
-            if closing { output += "</\(name)>"; continue }
-            if name == "a", let value = attributes["href"], let remote = ReaderURL.allowed(value, relativeTo: input.baseURL), let local = URL(string: "rss-link://\(generation)/\(links.count)") {
-                links[local] = remote; output += "<a href=\"\(local.absoluteString)\">"
-            } else { output += "<\(name)>" }
+            // A tag cut off by the end of the input ends the article there.
+            guard let tag = scanner.readTag() else { break }
+            body.add(tag)
         }
+        let output = body.output, images = body.images, links = body.links
         let nonce = UUID().uuidString
         let imagePolicy = input.allowsImages ? "rss-image:" : "'none'"
+        let policy = [
+            "default-src 'none'", "script-src 'none'", "style-src 'nonce-\(nonce)'", "img-src \(imagePolicy)",
+            "connect-src 'none'", "frame-src 'none'", "object-src 'none'", "media-src 'none'",
+            "font-src 'none'", "base-uri 'none'", "form-action 'none'",
+        ].map { $0 + ";" }.joined(separator: " ")
+        // Each line ending in a backslash runs on into the next, so the page is one line as before.
         let html = """
-        <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'nonce-\(nonce)'; img-src \(imagePolicy); connect-src 'none'; frame-src 'none'; object-src 'none'; media-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none';"><meta http-equiv="x-dns-prefetch-control" content="off"><style nonce="\(nonce)">
-        :root{color-scheme:light dark}body{font:-apple-system-body;line-height:1.55;margin:8px 20px 48px;overflow-wrap:break-word}h1{font:-apple-system-title1;font-weight:bold}.meta{color:#8e8e93;margin-bottom:24px}img{max-width:100%;height:auto}a{color:#e0521a}blockquote{border-left:3px solid #888;padding-left:14px}pre,table{overflow-x:auto}code{font-family:ui-monospace,Menlo,monospace}
+        <!doctype html><html><head><meta charset="utf-8">\
+        <meta name="viewport" content="width=device-width,initial-scale=1">\
+        <meta http-equiv="Content-Security-Policy" content="\(policy)">\
+        <meta http-equiv="x-dns-prefetch-control" content="off"><style nonce="\(nonce)">
+        :root{color-scheme:light dark}\
+        body{font:-apple-system-body;line-height:1.55;margin:8px 20px 48px;overflow-wrap:break-word}\
+        h1{font:-apple-system-title1;font-weight:bold}.meta{color:#8e8e93;margin-bottom:24px}\
+        img{max-width:100%;height:auto}a{color:#e0521a}blockquote{border-left:3px solid #888;padding-left:14px}\
+        pre,table{overflow-x:auto}code{font-family:ui-monospace,Menlo,monospace}
         </style></head><body><h1>\(escaped(input.title))</h1><p class="meta">\(escaped(input.metadata))</p>\(output)</body></html>
         """
         return ReaderDocument(html: html, images: images, links: links)
     }
 }
 
+/// One tag read from an article's markup. Attribute values are already decoded.
+nonisolated struct ReaderTag {
+    var name: String
+    var closing: Bool
+    var selfClosing: Bool
+    var attributes: [String: String]
+}
+
+extension ReaderSanitizer {
+    /// Walks an article's markup one character at a time, reading text runs, comments and tags.
+    nonisolated struct MarkupScanner {
+        private let chars: [Character]
+        private var pos = 0
+
+        init(_ markup: Substring) { chars = Array(markup) }
+
+        var isAtEnd: Bool { pos >= chars.count }
+        var atTagOpening: Bool { chars[pos] == "<" }
+
+        /// Whether the '<' here starts a tag, closing tag, comment or declaration.
+        var startsTag: Bool {
+            let lead = pos + 1 < chars.count && chars[pos + 1] == "/" ? pos + 2 : pos + 1
+            guard lead < chars.count, chars[lead].isASCII else { return false }
+            return chars[lead].isLetter || chars[lead] == "!" || chars[lead] == "?"
+        }
+
+        mutating func skipCharacter() { pos += 1 }
+
+        /// The text up to the next '<' or the end.
+        mutating func readText() -> String {
+            let start = pos
+            while pos < chars.count && chars[pos] != "<" { pos += 1 }
+            return String(chars[start..<pos])
+        }
+
+        /// Skips a comment, up to and including "-->" or to the end. Returns false when none starts here.
+        mutating func skipComment() -> Bool {
+            guard String(chars[pos..<min(pos + 4, chars.count)]) == "<!--" else { return false }
+            pos += 4
+            while pos + 2 < chars.count && String(chars[pos...pos + 2]) != "-->" { pos += 1 }
+            pos = min(chars.count, pos + 3)
+            return true
+        }
+
+        /// Reads the tag that starts here. Returns nil when the input ends before its '>'.
+        mutating func readTag() -> ReaderTag? {
+            pos += 1
+            var closing = false
+            if pos < chars.count && chars[pos] == "/" { closing = true; pos += 1 }
+            let nameStart = pos
+            while pos < chars.count && chars[pos].isASCII && (chars[pos].isLetter || chars[pos].isNumber) { pos += 1 }
+            let name = String(chars[nameStart..<pos]).lowercased()
+            var attributes: [String: String] = [:]
+            while pos < chars.count {
+                skipWhitespace()
+                if pos >= chars.count { break }
+                if chars[pos] == ">" {
+                    let selfClosing = chars[pos - 1] == "/"
+                    pos += 1
+                    return ReaderTag(name: name, closing: closing, selfClosing: selfClosing, attributes: attributes)
+                }
+                if chars[pos] == "/" { pos += 1; continue }
+                guard let attribute = readAttribute() else { pos += 1; continue }
+                // The first of repeated attributes wins.
+                if attributes[attribute.key] == nil { attributes[attribute.key] = ReaderSanitizer.decoded(attribute.value) }
+            }
+            return nil
+        }
+
+        private mutating func skipWhitespace() {
+            while pos < chars.count && chars[pos].isWhitespace { pos += 1 }
+        }
+
+        /// Reads `key`, `key=value` or `key="value"`. Returns nil, moving nowhere, when no name starts here.
+        private mutating func readAttribute() -> (key: String, value: String)? {
+            let start = pos
+            while pos < chars.count && !chars[pos].isWhitespace && !["=", ">", "/"].contains(chars[pos]) { pos += 1 }
+            guard pos > start else { return nil }
+            let key = String(chars[start..<pos]).lowercased()
+            skipWhitespace()
+            guard pos < chars.count && chars[pos] == "=" else { return (key, "") }
+            pos += 1
+            skipWhitespace()
+            return (key, readValue())
+        }
+
+        private mutating func readValue() -> String {
+            if pos < chars.count && ["'", "\""].contains(chars[pos]) {
+                let quote = chars[pos]
+                pos += 1
+                let start = pos
+                while pos < chars.count && chars[pos] != quote { pos += 1 }
+                let value = String(chars[start..<pos])
+                if pos < chars.count { pos += 1 }
+                return value
+            }
+            let start = pos
+            while pos < chars.count && !chars[pos].isWhitespace && chars[pos] != ">" { pos += 1 }
+            return String(chars[start..<pos])
+        }
+    }
+
+    /// Writes the reader's own markup for each piece the scanner reads, keeping only the allowed vocabulary.
+    nonisolated struct BodyBuilder {
+        let input: ReaderInput
+        let generation: String
+        private(set) var output = ""
+        private(set) var images: [URL: URL] = [:]
+        private(set) var links: [URL: URL] = [:]
+        /// The discarded elements still open, innermost last. Nothing inside them is written.
+        private var suppressed: [String] = []
+
+        init(input: ReaderInput, generation: String) {
+            self.input = input
+            self.generation = generation
+        }
+
+        mutating func addText(_ text: String) {
+            if suppressed.isEmpty { output += ReaderSanitizer.escaped(ReaderSanitizer.decoded(text)) }
+        }
+
+        mutating func addLessThan() {
+            if suppressed.isEmpty { output += "&lt;" }
+        }
+
+        mutating func add(_ tag: ReaderTag) {
+            if !suppressed.isEmpty { trackSuppressed(tag); return }
+            if ReaderSanitizer.discarded.contains(tag.name) { startDiscarded(tag); return }
+            if tag.name == "img", !tag.closing { addImage(tag.attributes); return }
+            guard ReaderSanitizer.formatting.contains(tag.name) else { return }
+            if tag.closing { output += "</\(tag.name)>"; return }
+            addOpening(tag)
+        }
+
+        /// Inside a discarded element only tags of the same name count, so nested ones close in order.
+        private mutating func trackSuppressed(_ tag: ReaderTag) {
+            guard tag.name == suppressed.last else { return }
+            if tag.closing { suppressed.removeLast() } else { suppressed.append(tag.name) }
+        }
+
+        private mutating func startDiscarded(_ tag: ReaderTag) {
+            // "<iframe … />" has no closing tag to wait for. Elements whose content is raw text keep
+            // waiting, so a script's source never shows as article text.
+            let endsItself = tag.name == "embed" || (tag.selfClosing && !ReaderSanitizer.rawText.contains(tag.name))
+            if !tag.closing && !endsItself { suppressed.append(tag.name) }
+        }
+
+        private mutating func addImage(_ attributes: [String: String]) {
+            let alt = ReaderSanitizer.escaped(attributes["alt"] ?? "Image")
+            if input.allowsImages, images.count < 40,
+               let value = attributes["src"],
+               let remote = ReaderURL.allowed(value, relativeTo: input.baseURL).map(ReaderURL.secured),
+               let local = URL(string: "rss-image://\(generation)/\(images.count)") {
+                images[local] = remote
+                output += "<img src=\"\(local.absoluteString)\" alt=\"\(alt)\">"
+            } else {
+                output += "<span> [\(alt)] </span>"
+            }
+        }
+
+        private mutating func addOpening(_ tag: ReaderTag) {
+            if tag.name == "a", let value = tag.attributes["href"],
+               let remote = ReaderURL.allowed(value, relativeTo: input.baseURL),
+               let local = URL(string: "rss-link://\(generation)/\(links.count)") {
+                links[local] = remote
+                output += "<a href=\"\(local.absoluteString)\">"
+            } else {
+                output += "<\(tag.name)>"
+            }
+        }
+    }
+}
+
 nonisolated final class ReaderRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private var redirects = 0
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
         redirects += 1
         guard redirects <= 3, let url = request.url, ReaderURL.allowed(url.absoluteString) != nil, ReaderURL.isSecure(url) else { completionHandler(nil); return }
         var clean = URLRequest(url: url); clean.cachePolicy = .reloadIgnoringLocalCacheData
@@ -265,7 +401,9 @@ nonisolated enum ReaderImageFetcher {
         webView.backgroundColor = .clear; webView.scrollView.backgroundColor = .clear
         compilation = Task { [weak self] in
             do {
-                let rules = try await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "RSSPrivateReader-v1", encodedContentRuleList: "[{\"trigger\":{\"url-filter\":\"^https?://\"},\"action\":{\"type\":\"block\"}}]")
+                let blockRemote = #"[{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}}]"#
+                let rules = try await WKContentRuleListStore.default().compileContentRuleList(
+                    forIdentifier: "RSSPrivateReader-v1", encodedContentRuleList: blockRemote)
                 guard let self, !Task.isCancelled, let rules else { return }
                 self.webView.configuration.userContentController.add(rules)
                 self.rulesReady = true; self.render()

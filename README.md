@@ -1,4 +1,4 @@
-<!-- last_updated: 2026-12-02 -->
+<!-- last_updated: 2026-12-04 -->
 <!-- Authoring guidance: dev-docs/specs/README_SPEC.instructions.md -->
 <!-- rumdl-disable MD033 MD041 -->
 <p align="center">
@@ -74,7 +74,12 @@ when you open it.
   story in your browser when you want more.
 - Browse all, unread or starred articles, and search article titles and
   summaries.
-- Organize feeds into folders and give them your own names.
+- See at a glance what you have read: unread articles show a dot and a bold
+  title, and read articles are dimmed.
+- Organize feeds into folders, give them your own names, and fold folders away
+  in the feed list.
+- Get a warning in the feed list when a feed has stopped publishing, after a
+  time you choose in Settings.
 - Pull down to refresh, swipe an article to mark it read or star it, or mark
   everything shown as read at once.
 - Choose how articles and feeds are sorted and how dates appear.
@@ -117,7 +122,7 @@ when a capture is available.
 | --- | --- | --- |
 | Android | [Google Play](https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss) | Requires Android 8.0 or later. |
 | Windows | [GitHub release 1.0.0](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0) | Version 1.0.0, for 64-bit Windows. Installer or portable program. |
-| iOS | [App Store](https://apps.apple.com/app/id6837553488) | Version 1.1.1. Requires iOS 26.4 or later on iPhone or iPad. |
+| iOS | [App Store](https://apps.apple.com/app/id6837553488) | Version 1.2.0. Requires iOS 26.4 or later on iPhone or iPad. |
 
 <!-- Verified from: platform/android/app/build.gradle.kts [applicationId, minSdk]; platform/ios/plain RSS.xcodeproj/project.pbxproj [MARKETING_VERSION, IPHONEOS_DEPLOYMENT_TARGET] -->
 

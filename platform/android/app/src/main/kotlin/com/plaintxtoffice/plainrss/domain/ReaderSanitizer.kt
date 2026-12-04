@@ -37,7 +37,15 @@ object ReaderUrl {
   fun secured(url: String): String {
     if (!url.startsWith("http://", ignoreCase = true)) return url
     val rest = url.substring("http://".length)
-    val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+    val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let {
+      if (it <
+        0
+      ) {
+        rest.length
+      } else {
+        it
+      }
+    }
     val authority = rest.substring(0, authorityEnd).removeSuffix(":80")
     return "https://" + authority + rest.substring(authorityEnd)
   }
@@ -62,7 +70,15 @@ object ReaderUrl {
     if ((scheme != "http" && scheme != "https") || parsed.host.isNullOrEmpty()) return null
     val url = secured(scheme + parsed.toASCIIString().substring(scheme.length))
     val rest = url.substring("https://".length)
-    val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+    val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let {
+      if (it <
+        0
+      ) {
+        rest.length
+      } else {
+        it
+      }
+    }
     val authority = rest.substring(0, authorityEnd)
     val hostStart = authority.lastIndexOf('@') + 1
     return "https://" + authority.substring(0, hostStart) +
@@ -110,7 +126,14 @@ object ReaderSanitizer {
 
   /** Discarded elements whose content is raw text, which must stay hidden until their closing tag. */
   val rawTextTags: Set<String> = setOf(
-    "script", "style", "template", "noscript", "textarea", "title", "xmp", "plaintext",
+    "script",
+    "style",
+    "template",
+    "noscript",
+    "textarea",
+    "title",
+    "xmp",
+    "plaintext",
   )
 
   fun escaped(text: String): String = HtmlText.escapeHtml(text)
@@ -189,10 +212,10 @@ object ReaderSanitizer {
         val start = i
         while (
           i < n &&
-            !bodyText[i].isWhitespace() &&
-            bodyText[i] != '=' &&
-            bodyText[i] != '>' &&
-            bodyText[i] != '/'
+          !bodyText[i].isWhitespace() &&
+          bodyText[i] != '=' &&
+          bodyText[i] != '>' &&
+          bodyText[i] != '/'
         ) {
           i++
         }
@@ -249,7 +272,13 @@ object ReaderSanitizer {
         val alt = escaped(attributes["alt"] ?: "Image")
         val src = attributes["src"]
         // Images load over https only, so an http address is requested as https.
-        val remote = if (src != null) ReaderUrl.allowed(src, input.baseUrl)?.let(ReaderUrl::secured) else null
+        val remote = if (src !=
+          null
+        ) {
+          ReaderUrl.allowed(src, input.baseUrl)?.let(ReaderUrl::secured)
+        } else {
+          null
+        }
         if (input.allowsImages && images.size < 40 && remote != null) {
           val local = "rss-image://$generation/${images.size}"
           images[local] = remote
@@ -285,10 +314,14 @@ object ReaderSanitizer {
     val html = buildString {
       append("<!doctype html><html><head><meta charset=\"utf-8\">")
       append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
-      append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; style-src 'nonce-$nonce'; img-src $imagePolicy; connect-src 'none'; frame-src 'none'; object-src 'none'; media-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none';\">")
+      append(
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; style-src 'nonce-$nonce'; img-src $imagePolicy; connect-src 'none'; frame-src 'none'; object-src 'none'; media-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none';\">",
+      )
       append("<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">")
       append("<style nonce=\"$nonce\">\n")
-      append(":root{color-scheme:light dark}body{font-family:sans-serif;font-size:16px;line-height:1.55;margin:8px 20px 48px;overflow-wrap:break-word}h1{font-size:24px;font-weight:bold;line-height:1.25}.meta{color:#8e8e93;margin-bottom:24px}img{max-width:100%;height:auto}a{color:#e0521a}blockquote{border-left:3px solid #888;padding-left:14px}pre,table{overflow-x:auto}code{font-family:monospace}\n")
+      append(
+        ":root{color-scheme:light dark}body{font-family:sans-serif;font-size:16px;line-height:1.55;margin:8px 20px 48px;overflow-wrap:break-word}h1{font-size:24px;font-weight:bold;line-height:1.25}.meta{color:#8e8e93;margin-bottom:24px}img{max-width:100%;height:auto}a{color:#e0521a}blockquote{border-left:3px solid #888;padding-left:14px}pre,table{overflow-x:auto}code{font-family:monospace}\n",
+      )
       append("</style></head><body>")
       append("<h1>${escaped(input.title)}</h1>")
       append("<p class=\"meta\">${escaped(input.metadata)}</p>")

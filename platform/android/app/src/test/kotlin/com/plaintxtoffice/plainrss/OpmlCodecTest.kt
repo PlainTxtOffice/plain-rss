@@ -14,7 +14,11 @@ class OpmlCodecTest {
     val feeds = listOf(
       OpmlFeed(title = "Root Feed", url = "https://example.com/rss.xml", folder = null),
       OpmlFeed(title = "Kotlin Blog", url = "https://kotlinlang.org/feed.xml", folder = "Dev"),
-      OpmlFeed(title = "Android Dev", url = "https://developer.android.com/feed.xml", folder = "Dev"),
+      OpmlFeed(
+        title = "Android Dev",
+        url = "https://developer.android.com/feed.xml",
+        folder = "Dev",
+      ),
     )
 
     val xml = OpmlWriter.write(feeds, dateCreatedMillis = 1_760_000_000_000L)
@@ -40,7 +44,9 @@ class OpmlCodecTest {
 
     val parsed = OpmlParser.parse(opml.toByteArray(Charsets.UTF_8))
     assertEquals(
-      listOf(OpmlFeed(title = "Nested Feed", url = "https://example.com/nested.xml", folder = "Inner")),
+      listOf(
+        OpmlFeed(title = "Nested Feed", url = "https://example.com/nested.xml", folder = "Inner"),
+      ),
       parsed,
     )
   }

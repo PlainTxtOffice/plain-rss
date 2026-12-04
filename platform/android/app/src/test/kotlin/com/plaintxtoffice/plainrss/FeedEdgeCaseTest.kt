@@ -41,7 +41,7 @@ class FeedEdgeCaseTest {
           <source><title>Ann's Blog</title><id>blog-a</id></source>
         </entry>
       </feed>
-      """.trimIndent()
+      """.trimIndent(),
     )
     assertEquals("Planet", feed.title)
     assertEquals(listOf("First post", "Second post"), feed.articles.map { it.title })
@@ -61,7 +61,7 @@ class FeedEdgeCaseTest {
           <source url="https://example.com/other.xml">Other Feed</source>
           <description>Body</description></item>
       </channel></rss>
-      """.trimIndent()
+      """.trimIndent(),
     )
     assertEquals(1, feed.articles.size)
     assertEquals("Item", feed.articles[0].title)
@@ -85,7 +85,7 @@ class FeedEdgeCaseTest {
           <content type="xhtml" xmlns:x="http://www.w3.org/1999/xhtml"><x:div><x:p>Second body</x:p></x:div></content>
         </entry>
       </feed>
-      """.trimIndent()
+      """.trimIndent(),
     )
     val first = feed.articles[0]
     assertEquals("A bold title", first.title)
@@ -109,7 +109,7 @@ class FeedEdgeCaseTest {
         <entry><id>1</id><title type="html">Tom &amp;amp; Jerry</title>
           <content type="html">&lt;p&gt;Escaped body&lt;/p&gt;</content></entry>
       </feed>
-      """.trimIndent()
+      """.trimIndent(),
     )
     assertEquals("Tom & Jerry", feed.articles[0].title)
     assertEquals("<p>Escaped body</p>", feed.articles[0].contentHtml)
@@ -150,7 +150,8 @@ class FeedEdgeCaseTest {
 
   @Test
   fun discovery_readsUnquotedAttributesAndLateLinks() {
-    val unquoted = "<html><head><link rel=alternate type=application/rss+xml href=/feed.xml></head></html>"
+    val unquoted =
+      "<html><head><link rel=alternate type=application/rss+xml href=/feed.xml></head></html>"
     assertEquals(
       "https://example.com/feed.xml",
       FeedDiscovery.feedUrl(unquoted.toByteArray(), "https://example.com/blog/"),
@@ -170,7 +171,10 @@ class FeedEdgeCaseTest {
     assertEquals("https://example.com/feed.xml", ReaderUrl.feedAddress("  example.com/feed.xml "))
     assertEquals("https://example.com/Feed", ReaderUrl.feedAddress("http://Example.COM/Feed"))
     assertEquals("https://example.com/a", ReaderUrl.feedAddress("http://example.com:80/a"))
-    assertEquals("https://example.com:8443/a?b=C", ReaderUrl.feedAddress("https://example.com:8443/a?b=C"))
+    assertEquals(
+      "https://example.com:8443/a?b=C",
+      ReaderUrl.feedAddress("https://example.com:8443/a?b=C"),
+    )
     assertEquals("https://203.0.113.7/feed", ReaderUrl.feedAddress("http://203.0.113.7/feed"))
     assertNull(ReaderUrl.feedAddress("ftp://example.com/feed"))
     assertNull(ReaderUrl.feedAddress("https:///feed"))
@@ -188,8 +192,9 @@ class FeedEdgeCaseTest {
 
   // Reader
 
-  private fun html(body: String, allowsImages: Boolean = false) =
-    ReaderSanitizer.document(ReaderInput(title = "T", metadata = "", body = body, allowsImages = allowsImages))
+  private fun html(body: String, allowsImages: Boolean = false) = ReaderSanitizer.document(
+    ReaderInput(title = "T", metadata = "", body = body, allowsImages = allowsImages),
+  )
 
   @Test
   fun reader_loadsHttpImagesOverHttps() {
@@ -199,7 +204,9 @@ class FeedEdgeCaseTest {
 
   @Test
   fun selfClosingBlockedTag_doesNotHideTheRest() {
-    val page = html("<p>Before</p><iframe src=\"https://example.com/x\" /><video/><p>After</p>").html
+    val page = html(
+      "<p>Before</p><iframe src=\"https://example.com/x\" /><video/><p>After</p>",
+    ).html
     assertTrue(page.contains("<p>Before</p>"))
     assertTrue(page.contains("<p>After</p>"))
     // A script's source stays hidden even when its opening tag is written as self-closing.
@@ -226,7 +233,13 @@ class FeedEdgeCaseTest {
     // The publisher adds an article at the top whose GUID sorts after every stored one.
     val listing = listOf(ParsedArticle(title = "New", guid = "z9")) + stored
     for (round in 1..3) {
-      articles = ReaderLibrary.mergeArticles(listing, articles, feedUrl, nowMillis = 1_000L + round * 60_000L)
+      articles =
+        ReaderLibrary.mergeArticles(
+          listing,
+          articles,
+          feedUrl,
+          nowMillis = 1_000L + round * 60_000L,
+        )
       articles = ReaderLibrary.trimFeedArticles(articles, feedUrl, limit = 5)
       assertEquals(setOf("z9", "b0", "b1", "b2", "b3"), articles.map { it.guid }.toSet())
     }
@@ -239,7 +252,8 @@ class FeedEdgeCaseTest {
     val listing = (0 until 10).map { ParsedArticle(title = "Undated", guid = "$it") }
     var articles: List<Article> = emptyList()
     for (round in 1..3) {
-      articles = ReaderLibrary.mergeArticles(listing, articles, feedUrl, nowMillis = round * 60_000L)
+      articles =
+        ReaderLibrary.mergeArticles(listing, articles, feedUrl, nowMillis = round * 60_000L)
       articles = ReaderLibrary.trimFeedArticles(articles, feedUrl, limit = 3)
       assertEquals(setOf("0", "1", "2"), articles.map { it.guid }.toSet())
     }
@@ -250,8 +264,15 @@ class FeedEdgeCaseTest {
   @Test
   fun refreshFailures_areSummarised() {
     val failures = (1..7).map { "Feed $it: offline" }
-    assertEquals("Feed 1: offline\nFeed 2: offline", ReaderLibrary.refreshFailureText(failures.take(2)))
-    assertTrue(ReaderLibrary.refreshFailureText(failures.take(6)).endsWith("Feed 5: offline\n…and 1 more feed."))
+    assertEquals(
+      "Feed 1: offline\nFeed 2: offline",
+      ReaderLibrary.refreshFailureText(failures.take(2)),
+    )
+    assertTrue(
+      ReaderLibrary.refreshFailureText(
+        failures.take(6),
+      ).endsWith("Feed 5: offline\n…and 1 more feed."),
+    )
     val text = ReaderLibrary.refreshFailureText(failures)
     assertTrue(text.endsWith("…and 2 more feeds."))
     assertFalse(text.contains("Feed 6"))

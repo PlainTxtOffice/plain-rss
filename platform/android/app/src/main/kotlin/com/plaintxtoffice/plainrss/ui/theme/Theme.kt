@@ -47,10 +47,7 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-fun PlainRssTheme(
-  darkTheme: Boolean = isSystemInDarkTheme(),
-  content: @Composable () -> Unit,
-) {
+fun PlainRssTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
   val colorScheme = if (darkTheme) DarkColors else LightColors
   MaterialTheme(
     colorScheme = colorScheme,

@@ -24,7 +24,13 @@ class FileLibraryStoreTest {
       val second = LibrarySnapshot(
         feeds = listOf(feed.copy(folderId = "f1", hasCustomTitle = true)),
         articles = listOf(
-          Article(guid = "g1", feedUrl = feed.url, title = "Post", isStarred = true, fetchedAt = 5L)
+          Article(
+            guid = "g1",
+            feedUrl = feed.url,
+            title = "Post",
+            isStarred = true,
+            fetchedAt = 5L,
+          ),
         ),
         folders = listOf(FeedFolder(id = "f1", name = "Tech")),
       )

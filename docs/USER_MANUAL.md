@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-12-02
-version: 6.6.0
+last_updated: 2026-12-04
+version: 6.8.1
 product_versions:
   windows: "1.0.0"
   ios: "1.2.0"
@@ -19,12 +19,11 @@ list, and article reader.
 
 This manual describes the current repository implementation. Windows metadata
 reports version **1.0.0**; iOS application metadata reports **1.2.0**, build
-**7**; Android application metadata reports **1.2.0**. The Android app is
-available on Google Play and the iOS app on the App Store, where the newest
-versions are iOS 1.1.1 and Android 1.1.2; version 1.2.0 is not released yet.
-Features marked with an iOS or Android version need that version or later.
-Windows 1.0.0 is available as an installer and a portable program from the
-project's GitHub releases. Features differ between platforms.
+**7**; Android application metadata reports **1.2.0**. Version 1.2.0 is
+available on Google Play and the App Store. Features marked with an iOS or
+Android version need that version or later. Windows 1.0.0 is available as an
+installer and a portable program from the project's GitHub releases. Features
+differ between platforms.
 
 <!-- Verified from: platform/windows/pyproject.toml; platform/ios/plain RSS.xcodeproj/project.pbxproj; platform/android/app/build.gradle.kts; platform/windows/plain_rss/gui/views/root_window/window.py; platform/ios/plain RSS/ContentView.swift; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt -->
 
@@ -35,8 +34,8 @@ project's GitHub releases. Features differ between platforms.
 | Platform | Requirements and availability |
 | --- | --- |
 | Windows | Version 1.0.0, for 64-bit Windows. Download the installer or the portable program from the [1.0.0 release on GitHub](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0). |
-| iOS | Version 1.1.1 on the [App Store](https://apps.apple.com/app/id6837553488). Requires iOS 26.4 or later on iPhone or iPad. |
-| Android | Available on [Google Play](https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss). Requires Android 8.0 or later. |
+| iOS | Version 1.2.0 on the [App Store](https://apps.apple.com/app/id6837553488). Requires iOS 26.4 or later on iPhone or iPad. |
+| Android | Version 1.2.0 on [Google Play](https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss). Requires Android 8.0 or later. |
 
 Install the Android app from Google Play or the iOS app from the App Store;
 neither needs an account or further setup. Once an installed copy is
@@ -113,8 +112,8 @@ with the device's Home navigation; there is no in-app Quit command.
 | Platform | Main areas and controls |
 | --- | --- |
 | Windows | Choose a collection, folder, or subscription in the sidebar. Search or sort articles in the middle pane and read the selection on the right. Open **Folders** to organize feeds. |
-| iOS | **All Articles**, **Unread**, **Starred**, **Unfiled**, folders, and individual feeds. Use **Add Feed**, **Refresh**, **Folders**, and **More** from the feed list. **More** contains settings, privacy, **Send Feedback**, and OPML actions. |
-| Android | **All Articles**, **Unread**, **Starred**, **Unfiled**, folders, and individual feeds. Use **Folders**, **Refresh**, **Add Feed**, and **More** at the top of the feed list. **More** contains **Import OPML…**, **Settings**, **Privacy**, **Send Feedback**, and **Export OPML…**. Each feed has an options button for moving, renaming, and removing it. |
+| iOS | **All Articles**, **Unread**, **Starred**, **Unfiled**, folders, and individual feeds. Use **Add Feed**, **Refresh**, **Folders**, and **More** from the feed list. **More** contains settings, the privacy policy, **Send Feedback**, and OPML actions. |
+| Android | **All Articles**, **Unread**, **Starred**, **Unfiled**, folders, and individual feeds. Use **Folders**, **Refresh**, **Add Feed**, and **More** at the top of the feed list. **More** contains **Import OPML…**, **Settings**, **Privacy Policy**, **Send Feedback**, and **Export OPML…**. Each feed has an options button for moving, renaming, and removing it. |
 
 On Windows, drag the pane dividers to adjust the reading space. On iOS and
 Android, select a feed or filter, then an article; use the navigation controls
@@ -166,7 +165,15 @@ iOS and Android, tap **Refresh** in the feed list or pull down on the article
 list. New and updated entries appear after downloads complete. Network access is
 required. A publisher may provide only a limited set of recent articles.
 
-<!-- Verified from: platform/windows/plain_rss/gui/views/root_window/window.py [refresh_feeds]; platform/ios/plain RSS/ContentView.swift [refreshAllFeeds, articleList]; platform/ios/plain RSS/ReaderSettings.swift [FeedArticleMerger]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FeedsPane, ArticlesPane]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [refreshAllFeeds]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/ReaderLibrary.kt [mergeArticles] -->
+On iOS 1.2.0 and Android 1.2.0, a feed that has stopped publishing shows a
+warning under its address in the feed list: **No new articles since** and the
+date of its newest article, or **No articles** when the feed loads but lists
+none. The warning appears after three months without a new article. Change the
+time, or turn the warning off, with **Warn about quiet feeds** in Settings. A
+feed that has never loaded shows no warning, because the refresh reports its
+error.
+
+<!-- Verified from: platform/windows/plain_rss/gui/views/root_window/window.py [refresh_feeds]; platform/ios/plain RSS/ContentView.swift [refreshAllFeeds, articleList, feedRow]; platform/ios/plain RSS/FeedActivity.swift [FeedActivity, QuietFeedWarning]; platform/ios/plain RSS/FeedListRows.swift [QuietFeedLabel]; platform/ios/plain RSS/ReaderSettings.swift [FeedArticleMerger]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FeedsPane, ArticlesPane]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [refreshAllFeeds]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/ReaderLibrary.kt [mergeArticles]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/FeedActivity.kt [FeedActivity]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FeedRowItem, QuietFeedLabel] -->
 
 ### Read and open articles
 
@@ -201,6 +208,10 @@ built-in audio or video player.
   **Mark as Read**, to mark the articles currently shown, including the active
   search filter.
 - Choose **Unread** or **Starred** to focus the article list.
+
+On iOS 1.2.0 and Android 1.2.0, an unread article has a dot beside it and a
+bold title. Once read, the dot goes and the title is dimmed. VoiceOver and
+TalkBack say “Unread” for unread articles.
 
 Stars protect articles from retention cleanup, but not from removal of their
 entire feed. On Windows, use **Search articles**, the reader’s **Mark unread**
@@ -279,10 +290,13 @@ to revoke permission. Leaving the article or backgrounding the app also resets
 permission. Scripts and other remote content remain blocked.
 
 Image requests contact external servers, which may receive your IP address and
-image URLs. Feed refreshes also contact publishers. View **More > Privacy**
-for the app's offline privacy information.
+image URLs. Feed refreshes also contact publishers. On iOS 1.2.0 and Android
+1.2.0, **More > Privacy Policy** opens the app's privacy policy at
+<https://plaintxtoffice.com/apps/plain-rss/privacy/> in your browser. On
+Android, **Send Feedback** has the same link, and the app shows the address if
+no browser can open it.
 
-<!-- Verified from: platform/ios/plain RSS/ContentView.swift [ArticleDetailView]; platform/ios/plain RSS/PrivateArticleReader.swift; platform/ios/plain RSS/PrivacyPolicyView.swift; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [ArticleDetailPane]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [allowImagesForCurrentArticle, selectArticle, onAppBackgrounded]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PrivateArticleReaderView.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Dialogs.kt [PrivacyPolicyDialog] -->
+<!-- Verified from: platform/ios/plain RSS/ArticleDetailView.swift; platform/ios/plain RSS/PrivateArticleReader.swift; platform/ios/plain RSS/ContentView.swift [privacyPolicyButton]; platform/ios/plain RSS/ReaderSettings.swift [AppLinks]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [ArticleDetailPane]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [allowImagesForCurrentArticle, selectArticle, onAppBackgrounded]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PrivateArticleReaderView.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Feedback.kt [PRIVACY_URL, openPrivacyPolicy]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FeedsPane] -->
 
 ## Settings and Preferences
 
@@ -316,6 +330,7 @@ Open **More > Settings**. Changes persist automatically; tap **Done** to close.
 | --- | --- | --- |
 | **Articles per feed** | 200 | 50, 100, 200, 500, or 1,000 unstarred articles, plus all stars. |
 | **Refresh when app opens** | On | Automatically checks on opening or returning, at most once per 15 minutes. Turn off for manual refresh only. |
+| **Warn about quiet feeds** | After 3 months | iOS 1.2.0 and Android 1.2.0: Off, After 1 month, After 3 months, After 6 months, After 1 year. |
 | **Article sorting** | Newest first | Newest first, Oldest first, Title, Unread first. |
 | **Feed sorting** | Title | Title, Unread count, Recently refreshed. |
 | **Article dates** | Relative, then date | Relative, then date; Relative; Date; Date and time. |
@@ -326,7 +341,11 @@ build number on iOS 1.1.1 and Android 1.1.2.
 Dates use the device locale and time zone. Missing dates show **Date
 unavailable** and follow dated articles in chronological sorting.
 
-<!-- Verified from: platform/ios/plain RSS/ReaderSettings.swift [ReaderSettingsView, DateDisplay, ReaderLibrary]; platform/ios/plain RSS/ContentView.swift [refreshIfStale]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Dialogs.kt [SettingsDialog]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/model/ReaderModels.kt [ReaderPreferences]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/data/PreferencesRepository.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [refreshIfStale]; platform/android/app/src/main/res/values/strings.xml -->
+On iOS 1.2.0 and Android 1.2.0, Settings keeps its explanations short. The
+**Storage** section links to the privacy policy on plaintxtoffice.com, which
+explains in full what the app keeps on your device.
+
+<!-- Verified from: platform/ios/plain RSS/ReaderSettings.swift [ReaderSettingsView, DateDisplay, ReaderLibrary, AppLinks]; platform/ios/plain RSS/FeedActivity.swift [QuietFeedWarning]; platform/ios/plain RSS/ContentView.swift [refreshIfStale]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Dialogs.kt [SettingsDialog]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/model/ReaderModels.kt [ReaderPreferences, QuietFeedWarning]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/data/PreferencesRepository.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [refreshIfStale]; platform/android/app/src/main/res/values/strings.xml -->
 
 ### Apply iOS and Android retention limits
 
@@ -487,7 +506,7 @@ Reader images use temporary memory only and the article reader keeps no
 website storage; there is no persistent image-cache clearing control. External
 browsers and exported files have their own storage outside the reader.
 
-<!-- Verified from: platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/MainActivity.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/storage/LibraryStore.kt [FileLibraryStore]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/data/PreferencesRepository.kt [SharedPreferencesRepository]; platform/android/app/src/main/AndroidManifest.xml [allowBackup]; platform/android/app/src/main/res/xml/backup_rules.xml; platform/android/app/src/main/res/xml/data_extraction_rules.xml; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PrivateArticleReaderView.kt; platform/android/app/src/main/res/values/strings.xml [settings_storage_library_note, settings_storage_cache_note, privacy_removing_body] -->
+<!-- Verified from: platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/MainActivity.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/storage/LibraryStore.kt [FileLibraryStore]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/data/PreferencesRepository.kt [SharedPreferencesRepository]; platform/android/app/src/main/AndroidManifest.xml [allowBackup]; platform/android/app/src/main/res/xml/backup_rules.xml; platform/android/app/src/main/res/xml/data_extraction_rules.xml; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PrivateArticleReaderView.kt; platform/android/app/src/main/res/values/strings.xml [settings_storage_library_note] -->
 
 ## Troubleshooting
 

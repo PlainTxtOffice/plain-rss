@@ -43,8 +43,12 @@ class ReaderViewModelRefreshTest {
     Dispatchers.resetMain()
   }
 
-  private fun feed(title: String, guid: String = "g1") =
-    FetchedFeed(parsed = ParsedFeed(title = title, articles = listOf(ParsedArticle(title = "Post", guid = guid))))
+  private fun feed(title: String, guid: String = "g1") = FetchedFeed(
+    parsed = ParsedFeed(
+      title = title,
+      articles = listOf(ParsedArticle(title = "Post", guid = guid)),
+    ),
+  )
 
   /** Answers from [feeds] while [online]; fails every request otherwise. Records each address asked for. */
   private class SwitchableFetcher : FeedFetcher {
@@ -74,7 +78,9 @@ class ReaderViewModelRefreshTest {
     }
     var now = 100L * 60L * 60L * 1000L
     val viewModel = ReaderViewModel(
-      primaryStore = InMemoryLibraryStore(LibrarySnapshot(feeds = listOf(Feed(url = url, title = "Example")))),
+      primaryStore = InMemoryLibraryStore(
+        LibrarySnapshot(feeds = listOf(Feed(url = url, title = "Example"))),
+      ),
       preferencesRepository = InMemoryPreferencesRepository(),
       feedFetcher = fetcher,
       clock = { now },
@@ -107,7 +113,9 @@ class ReaderViewModelRefreshTest {
     val url = "https://example.com/feed.xml"
     val fetcher = SwitchableFetcher().apply { feeds[url] = feed("Example") }
     val viewModel = ReaderViewModel(
-      primaryStore = InMemoryLibraryStore(LibrarySnapshot(feeds = listOf(Feed(url = url, title = "Example")))),
+      primaryStore = InMemoryLibraryStore(
+        LibrarySnapshot(feeds = listOf(Feed(url = url, title = "Example"))),
+      ),
       preferencesRepository = InMemoryPreferencesRepository(),
       feedFetcher = fetcher,
     )
@@ -122,7 +130,10 @@ class ReaderViewModelRefreshTest {
 
   @Test
   fun addFeed_storesAnHttpAddressAsHttps() = runTest {
-    val fetcher = SwitchableFetcher().apply { feeds["https://example.com/feed.xml"] = feed("Example") }
+    val fetcher = SwitchableFetcher().apply {
+      feeds["https://example.com/feed.xml"] =
+        feed("Example")
+    }
     val viewModel = ReaderViewModel(
       primaryStore = InMemoryLibraryStore(),
       preferencesRepository = InMemoryPreferencesRepository(),
@@ -131,7 +142,12 @@ class ReaderViewModelRefreshTest {
     advanceUntilIdle()
 
     assertNull(viewModel.addFeed("http://Example.com/feed.xml"))
-    assertEquals(listOf("https://example.com/feed.xml"), viewModel.uiState.value.feeds.map { it.url })
+    assertEquals(
+      listOf("https://example.com/feed.xml"),
+      viewModel.uiState.value.feeds.map {
+        it.url
+      },
+    )
     assertEquals("That feed is already added.", viewModel.addFeed("example.com/feed.xml"))
   }
 
@@ -176,7 +192,8 @@ class ReaderViewModelRefreshTest {
 
   @Test
   fun changeMadeBeforeTheLibraryLoads_doesNotOverwriteIt() = runTest {
-    val saved = LibrarySnapshot(feeds = listOf(Feed(url = "https://example.com/feed.xml", title = "Example")))
+    val saved =
+      LibrarySnapshot(feeds = listOf(Feed(url = "https://example.com/feed.xml", title = "Example")))
     val loadGate = CompletableDeferred<Unit>()
     val saves = mutableListOf<LibrarySnapshot>()
     val store = object : LibraryStore {
@@ -192,7 +209,7 @@ class ReaderViewModelRefreshTest {
     val viewModel = ReaderViewModel(
       primaryStore = store,
       preferencesRepository = InMemoryPreferencesRepository(
-        com.plaintxtoffice.plainrss.model.ReaderPreferences(refreshOnOpen = false)
+        com.plaintxtoffice.plainrss.model.ReaderPreferences(refreshOnOpen = false),
       ),
       feedFetcher = SwitchableFetcher(),
     )

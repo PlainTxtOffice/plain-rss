@@ -42,6 +42,12 @@ nonisolated enum AppVersion {
     }
 }
 
+/// Pages on plaintxtoffice.com that hold the explanations too long for a phone screen.
+nonisolated enum AppLinks {
+    /// The app's own privacy policy, which replaces the privacy text the app used to carry.
+    static let privacy = URL(string: "https://plaintxtoffice.com/apps/plain-rss/privacy/")!
+}
+
 /// Feed responses have validators stored in SwiftData, but no reusable HTTP cache.
 nonisolated enum FeedTransport {
     static func configuration() -> URLSessionConfiguration {
@@ -81,41 +87,41 @@ struct CollapsedFolders: Equatable {
 
 enum ReaderLibrary {
     static func articles(_ articles: [Article], order: ArticleOrder = .newest) -> [Article] {
-        articles.sorted { a, b in
+        articles.sorted { lhs, rhs in
             switch order {
             case .title:
-                let comparison = a.title.localizedStandardCompare(b.title)
+                let comparison = lhs.title.localizedStandardCompare(rhs.title)
                 if comparison != .orderedSame { return comparison == .orderedAscending }
             case .unread:
-                if a.isRead != b.isRead { return !a.isRead }
+                if lhs.isRead != rhs.isRead { return !lhs.isRead }
             default: break
             }
             // Missing publication dates always follow dated articles, in either direction.
-            if a.publishedAt != b.publishedAt {
-                guard let left = a.publishedAt else { return false }
-                guard let right = b.publishedAt else { return true }
+            if lhs.publishedAt != rhs.publishedAt {
+                guard let left = lhs.publishedAt else { return false }
+                guard let right = rhs.publishedAt else { return true }
                 return order == .oldest ? left < right : left > right
             }
             // Undated articles rank by when the app first saw them, so a new one is never the first to be trimmed.
-            if a.publishedAt == nil, a.fetchedAt != b.fetchedAt {
-                return order == .oldest ? a.fetchedAt < b.fetchedAt : a.fetchedAt > b.fetchedAt
+            if lhs.publishedAt == nil, lhs.fetchedAt != rhs.fetchedAt {
+                return order == .oldest ? lhs.fetchedAt < rhs.fetchedAt : lhs.fetchedAt > rhs.fetchedAt
             }
-            let left = (a.feed?.url ?? "") + "\u{0}" + a.guid
-            let right = (b.feed?.url ?? "") + "\u{0}" + b.guid
+            let left = (lhs.feed?.url ?? "") + "\u{0}" + lhs.guid
+            let right = (rhs.feed?.url ?? "") + "\u{0}" + rhs.guid
             if left != right { return left < right }
-            if a.fetchedAt != b.fetchedAt { return a.fetchedAt > b.fetchedAt }
-            return String(describing: a.persistentModelID) < String(describing: b.persistentModelID)
+            if lhs.fetchedAt != rhs.fetchedAt { return lhs.fetchedAt > rhs.fetchedAt }
+            return String(describing: lhs.persistentModelID) < String(describing: rhs.persistentModelID)
         }
     }
     static func feeds(_ feeds: [Feed], order: FeedOrder, unreadCount: (Feed) -> Int = { $0.unreadCount }) -> [Feed] {
         let counts = order == .unread ? Dictionary(feeds.map { ($0.persistentModelID, unreadCount($0)) }, uniquingKeysWith: { first, _ in first }) : [:]
-        return feeds.sorted { a, b in
-            if order == .unread, let left = counts[a.persistentModelID], let right = counts[b.persistentModelID], left != right { return left > right }
-            if order == .updated, a.lastFetchedAt != b.lastFetchedAt {
-                return (a.lastFetchedAt ?? .distantPast) > (b.lastFetchedAt ?? .distantPast)
+        return feeds.sorted { lhs, rhs in
+            if order == .unread, let left = counts[lhs.persistentModelID], let right = counts[rhs.persistentModelID], left != right { return left > right }
+            if order == .updated, lhs.lastFetchedAt != rhs.lastFetchedAt {
+                return (lhs.lastFetchedAt ?? .distantPast) > (rhs.lastFetchedAt ?? .distantPast)
             }
-            let comparison = a.title.localizedStandardCompare(b.title)
-            return comparison == .orderedSame ? a.url < b.url : comparison == .orderedAscending
+            let comparison = lhs.title.localizedStandardCompare(rhs.title)
+            return comparison == .orderedSame ? lhs.url < rhs.url : comparison == .orderedAscending
         }
     }
     static func excess(in feed: Feed, limit: Int) -> [Article] {
@@ -146,6 +152,7 @@ struct ReaderSettingsView: View {
     @AppStorage("feedOrder") private var feedOrder = FeedOrder.title.rawValue
     @AppStorage("dateDisplay") private var dateDisplay = DateDisplay.automatic.rawValue
     @AppStorage("refreshOnOpen") private var refreshOnOpen = true
+    @AppStorage("quietFeedDays") private var quietFeedDays = QuietFeedWarning.defaultDays
     @State private var confirmRetention = false
     @State private var error: String?
     var body: some View {
@@ -158,12 +165,15 @@ struct ReaderSettingsView: View {
                     Button("Apply limit to existing articles…", role: .destructive) { confirmRetention = true }
                         .disabled(feeds.isEmpty)
                 } header: { Text("Stored articles") } footer: {
-                    Text("New feeds keep the newest \(retention) unstarred articles on refresh. Starred articles are always kept in addition to this limit. Existing feeds stay exempt until you apply the limit. Changing this setting alone deletes nothing; feeds already using retention adopt it on their next refresh. Removing a feed deletes all of its articles, including stars.")
+                    Text("Each feed keeps its newest \(retention) articles, plus every starred one.")
                 }
                 Section {
                     Toggle("Refresh when app opens", isOn: $refreshOnOpen)
+                    Picker("Warn about quiet feeds", selection: $quietFeedDays) {
+                        ForEach(QuietFeedWarning.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                    }
                 } header: { Text("Refreshing") } footer: {
-                    Text("Checks your feeds when you open the app, at most every 15 minutes. Turn off to refresh only when you ask.")
+                    Text("Checks your feeds when you open the app, at most every 15 minutes. A feed with no new articles for the time you choose shows a warning in the feed list.")
                 }
                 Section("Display") {
                     Picker("Article sorting", selection: $articleOrder) {
@@ -175,12 +185,11 @@ struct ReaderSettingsView: View {
                     Picker("Article dates", selection: $dateDisplay) {
                         ForEach(DateDisplay.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
                     }
-                    Text("Dates use your device’s locale and time zone. Articles without dates show “Date unavailable” and follow dated articles when sorting by date.")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("Storage and cache") {
-                    Text("Feed text, read status, stars, and subscriptions are stored on this device and remain available offline. This is your library, not a temporary cache.")
-                    Text("Feed downloads bypass the HTTP cache and use server validators to avoid unchanged downloads. Reader images are off by default. Images you allow use temporary memory only; leaving an article or backgrounding the app revokes permission. WebKit uses a nonpersistent data store. There is no persistent image cache to clear.")
+                Section {
+                    Link("How Plain RSS handles your data", destination: AppLinks.privacy)
+                } header: { Text("Storage") } footer: {
+                    Text("Your feeds and articles stay on this device and can be read offline. Images are never saved.")
                 }
                 Section("About") {
                     LabeledContent("Version", value: AppVersion.current)
@@ -196,7 +205,9 @@ struct ReaderSettingsView: View {
                         try context.save()
                     } catch { context.rollback(); self.error = error.localizedDescription }
                 }
-            } message: { Text("Keeps the newest articles and every star. Enables retention on future refreshes for existing feeds. This cannot be undone; older articles may no longer be available from the feed server.") }
+            } message: {
+                Text("Keeps the newest articles and every starred one. This can’t be undone, and the feed may no longer offer the older articles.")
+            }
             .alert("Couldn’t save", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") { error = nil }
             } message: { Text(error ?? "") }
@@ -235,7 +246,7 @@ struct FolderManagerView: View {
                         }.buttonStyle(.borderless)
                     }
                 } header: { Text("Folders") } footer: {
-                    Text("Removing a folder moves its feeds to Unfiled. Feeds and articles are kept. Move a feed using its context menu in the feed list. Folders are included in OPML export and recreated on import.")
+                    Text("Removing a folder moves its feeds to Unfiled. To move a feed, touch and hold it in the feed list.")
                 }
             }
             .navigationTitle("Folders")

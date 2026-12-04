@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.ktlint)
 }
 
 // Release signing details stay out of version control. Without keystore.properties
@@ -74,7 +75,13 @@ android {
 // instead of app-release.aab. Must come after android { } because it reads
 // defaultConfig.
 base {
-  archivesName = "plain-rss-${android.defaultConfig.versionName}-${android.defaultConfig.versionCode}"
+  archivesName =
+    "plain-rss-${android.defaultConfig.versionName}-${android.defaultConfig.versionCode}"
+}
+
+// Pinned, because the Gradle plugin's default ktlint version changes between its releases.
+ktlint {
+  version.set(libs.versions.ktlint)
 }
 
 kotlin {
@@ -107,6 +114,9 @@ dependencies {
   // Instrumented tests
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+  // Extra lint rules for Compose code
+  lintChecks(libs.compose.lint.checks)
 
   // Local tests: JUnit, coroutines, org.json
   testImplementation(libs.junit)

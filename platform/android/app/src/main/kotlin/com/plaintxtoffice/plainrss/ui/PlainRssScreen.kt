@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,6 +64,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,15 +74,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.plaintxtoffice.plainrss.R
+import com.plaintxtoffice.plainrss.domain.FeedActivity
+import com.plaintxtoffice.plainrss.domain.FeedQuietness
 import com.plaintxtoffice.plainrss.domain.ReaderInput
 import com.plaintxtoffice.plainrss.domain.ReaderLibrary
 import com.plaintxtoffice.plainrss.domain.ReaderSanitizer
@@ -92,14 +100,17 @@ import com.plaintxtoffice.plainrss.model.Feed
 import com.plaintxtoffice.plainrss.model.FeedFilter
 import com.plaintxtoffice.plainrss.model.FeedFolder
 import com.plaintxtoffice.plainrss.model.FeedOrder
+import com.plaintxtoffice.plainrss.model.QuietFeedWarning
 import com.plaintxtoffice.plainrss.model.ReaderPreferences
 import com.plaintxtoffice.plainrss.network.ReaderImageFetcher
 import com.plaintxtoffice.plainrss.ui.theme.PlainRssTheme
 import com.plaintxtoffice.plainrss.ui.theme.RssOrangeLight
 import com.plaintxtoffice.plainrss.viewmodel.ReaderUiState
+import java.text.DateFormat
+import java.util.Date
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Top-level adaptive screen for Plain RSS.
@@ -130,6 +141,7 @@ fun PlainRssScreen(
   onArticleOrderChange: (ArticleOrder) -> Unit,
   onFeedOrderChange: (FeedOrder) -> Unit,
   onDateDisplayChange: (DateDisplay) -> Unit,
+  onQuietFeedWarningChange: (QuietFeedWarning) -> Unit,
   onRequestImportOpml: () -> Unit,
   onRequestExportOpml: () -> Unit,
   onOpenExternalUrl: (String) -> Unit,
@@ -142,12 +154,15 @@ fun PlainRssScreen(
   var showingAddFeed by rememberSaveable { mutableStateOf(false) }
   var showingFolders by rememberSaveable { mutableStateOf(false) }
   var showingSettings by rememberSaveable { mutableStateOf(false) }
-  var showingPrivacy by rememberSaveable { mutableStateOf(false) }
+  var privacyLinkFailed by rememberSaveable { mutableStateOf(false) }
   var showingFeedback by rememberSaveable { mutableStateOf(false) }
   var confirmMarkAllRead by rememberSaveable { mutableStateOf(false) }
   var feedToDelete by remember { mutableStateOf<Feed?>(null) }
   var feedToRename by remember { mutableStateOf<Feed?>(null) }
   var renameText by rememberSaveable { mutableStateOf("") }
+
+  val context = LocalContext.current
+  val openPrivacy = { if (!openPrivacyPolicy(context)) privacyLinkFailed = true }
 
   var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
   LaunchedEffect(Unit) {
@@ -191,22 +206,30 @@ fun PlainRssScreen(
       onArticleOrderChange = onArticleOrderChange,
       onFeedOrderChange = onFeedOrderChange,
       onDateDisplayChange = onDateDisplayChange,
+      onQuietFeedWarningChange = onQuietFeedWarningChange,
+      onOpenPrivacyPolicy = openPrivacy,
       onDismiss = { showingSettings = false },
     )
   }
 
-  if (showingPrivacy) {
-    PrivacyPolicyDialog(
-      onOpenContactUrl = onOpenExternalUrl,
-      onDismiss = { showingPrivacy = false },
+  if (privacyLinkFailed) {
+    AlertDialog(
+      onDismissRequest = { privacyLinkFailed = false },
+      title = { Text(stringResource(R.string.privacy_link_failed_title)) },
+      text = { Text(stringResource(R.string.privacy_link_failed_message, PRIVACY_URL)) },
+      confirmButton = {
+        TextButton(onClick = { privacyLinkFailed = false }) {
+          Text(stringResource(R.string.action_ok))
+        }
+      },
     )
   }
 
   if (showingFeedback) {
-    val context = LocalContext.current
     FeedbackDialog(
       onSendEmail = { kind -> openFeedbackEmail(context, kind) },
       onOpenContactForm = { openContactForm(context) },
+      onOpenPrivacyPolicy = { openPrivacyPolicy(context) },
       onDismiss = { showingFeedback = false },
     )
   }
@@ -220,7 +243,7 @@ fun PlainRssScreen(
           onClick = {
             confirmMarkAllRead = false
             onMarkVisibleAsRead()
-          }
+          },
         ) {
           Text(stringResource(R.string.mark_all_read_confirm))
         }
@@ -338,7 +361,7 @@ fun PlainRssScreen(
           onRefreshAll = onRefreshAll,
           onOpenAddFeed = { showingAddFeed = true },
           onOpenSettings = { showingSettings = true },
-          onOpenPrivacy = { showingPrivacy = true },
+          onOpenPrivacy = openPrivacy,
           onOpenFeedback = { showingFeedback = true },
           onRequestImportOpml = onRequestImportOpml,
           onRequestExportOpml = onRequestExportOpml,
@@ -419,6 +442,7 @@ fun PlainRssScreen(
             modifier = Modifier.fillMaxSize(),
           )
         }
+
         uiState.selectedFilter != null -> {
           BackHandler { onSelectFilter(null) }
           ArticlesPane(
@@ -436,6 +460,7 @@ fun PlainRssScreen(
             modifier = Modifier.fillMaxSize(),
           )
         }
+
         else -> {
           FeedsPane(
             uiState = uiState,
@@ -444,8 +469,8 @@ fun PlainRssScreen(
             onRefreshAll = onRefreshAll,
             onOpenAddFeed = { showingAddFeed = true },
             onOpenSettings = { showingSettings = true },
-            onOpenPrivacy = { showingPrivacy = true },
-          onOpenFeedback = { showingFeedback = true },
+            onOpenPrivacy = openPrivacy,
+            onOpenFeedback = { showingFeedback = true },
             onRequestImportOpml = onRequestImportOpml,
             onRequestExportOpml = onRequestExportOpml,
             onRequestRenameFeed = { feed ->
@@ -508,7 +533,10 @@ private fun FeedsPane(
                 strokeWidth = 2.dp,
               )
             } else {
-              Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
+              Icon(
+                Icons.Default.Refresh,
+                contentDescription = stringResource(R.string.action_refresh),
+              )
             }
           }
           IconButton(
@@ -522,7 +550,10 @@ private fun FeedsPane(
               onClick = { showingMoreMenu = true },
               modifier = Modifier.testTag("moreMenuButton"),
             ) {
-              Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more))
+              Icon(
+                Icons.Default.MoreVert,
+                contentDescription = stringResource(R.string.action_more),
+              )
             }
             DropdownMenu(
               expanded = showingMoreMenu,
@@ -575,6 +606,15 @@ private fun FeedsPane(
     },
   ) { innerPadding ->
     val unreadCounts = uiState.unreadCountsByFeed
+    val quietWarning = uiState.preferences.quietFeedWarning
+    val quietFeeds = remember(uiState.feeds, uiState.articles, quietWarning) {
+      FeedActivity.quietFeeds(
+        uiState.feeds,
+        uiState.articles,
+        System.currentTimeMillis(),
+        quietWarning.days,
+      )
+    }
     LazyColumn(
       modifier = Modifier
         .fillMaxSize()
@@ -651,6 +691,7 @@ private fun FeedsPane(
         FeedRowItem(
           feed = feed,
           unreadCount = unreadCounts[feed.url] ?: 0,
+          quietness = quietFeeds[feed.url],
           folders = uiState.sortedFolders,
           selected = uiState.selectedFilter == FeedFilter.FeedItem(feed.url),
           indented = false,
@@ -682,6 +723,7 @@ private fun FeedsPane(
           FeedRowItem(
             feed = feed,
             unreadCount = unreadCounts[feed.url] ?: 0,
+            quietness = quietFeeds[feed.url],
             folders = uiState.sortedFolders,
             selected = uiState.selectedFilter == FeedFilter.FeedItem(feed.url),
             indented = true,
@@ -793,6 +835,7 @@ private fun FilterRowItem(
 private fun FeedRowItem(
   feed: Feed,
   unreadCount: Int,
+  quietness: FeedQuietness?,
   folders: List<FeedFolder>,
   selected: Boolean,
   indented: Boolean,
@@ -810,109 +853,151 @@ private fun FeedRowItem(
       Color.Transparent
     }
 
-  ListItem(
-    headlineContent = {
-      Text(
-        text = feed.title,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    },
-    supportingContent = {
-      Text(
-        text = feed.url,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    },
-    trailingContent = {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        if (unreadCount > 0) {
+  // A new key when the warning comes or goes, so ListItem works out its height again instead
+  // of keeping the three-line height it measured with the warning.
+  key(quietness != null) {
+    ListItem(
+      headlineContent = {
+        Text(
+          text = feed.title,
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      },
+      supportingContent = {
+        Column {
           Text(
-            text = unreadCount.toString(),
-            style = MaterialTheme.typography.labelMedium,
+            text = feed.url,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
+          if (quietness != null) QuietFeedLabel(quietness)
         }
-        Box {
-          IconButton(
-            onClick = {
-              showMoveSubmenu = false
-              showMenu = true
-            },
-            modifier = Modifier.testTag("feedMenu_${feed.url}"),
-          ) {
-            Icon(
-              Icons.Default.MoreVert,
-              contentDescription = stringResource(R.string.feed_options_description, feed.title),
+      },
+      trailingContent = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          if (unreadCount > 0) {
+            Text(
+              text = unreadCount.toString(),
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
-          DropdownMenu(
-            expanded = showMenu,
-            onDismissRequest = {
-              showMenu = false
-              showMoveSubmenu = false
-            },
-          ) {
-            if (!showMoveSubmenu) {
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.move_to_folder)) },
-                onClick = { showMoveSubmenu = true },
+          Box {
+            IconButton(
+              onClick = {
+                showMoveSubmenu = false
+                showMenu = true
+              },
+              modifier = Modifier.testTag("feedMenu_${feed.url}"),
+            ) {
+              Icon(
+                Icons.Default.MoreVert,
+                contentDescription = stringResource(R.string.feed_options_description, feed.title),
               )
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.rename_ellipsis)) },
-                onClick = {
-                  showMenu = false
-                  onRename()
-                },
-              )
-              DropdownMenuItem(
-                text = {
-                  Text(
-                    text = stringResource(R.string.remove_feed_ellipsis),
-                    color = MaterialTheme.colorScheme.error,
-                  )
-                },
-                onClick = {
-                  showMenu = false
-                  onRemove()
-                },
-              )
-            } else {
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.filter_unfiled)) },
-                onClick = {
-                  showMenu = false
-                  showMoveSubmenu = false
-                  onMoveToFolder(null)
-                },
-              )
-              for ((id, name) in folders) {
+            }
+            DropdownMenu(
+              expanded = showMenu,
+              onDismissRequest = {
+                showMenu = false
+                showMoveSubmenu = false
+              },
+            ) {
+              if (!showMoveSubmenu) {
                 DropdownMenuItem(
-                  text = { Text(name) },
+                  text = { Text(stringResource(R.string.move_to_folder)) },
+                  onClick = { showMoveSubmenu = true },
+                )
+                DropdownMenuItem(
+                  text = { Text(stringResource(R.string.rename_ellipsis)) },
+                  onClick = {
+                    showMenu = false
+                    onRename()
+                  },
+                )
+                DropdownMenuItem(
+                  text = {
+                    Text(
+                      text = stringResource(R.string.remove_feed_ellipsis),
+                      color = MaterialTheme.colorScheme.error,
+                    )
+                  },
+                  onClick = {
+                    showMenu = false
+                    onRemove()
+                  },
+                )
+              } else {
+                DropdownMenuItem(
+                  text = { Text(stringResource(R.string.filter_unfiled)) },
                   onClick = {
                     showMenu = false
                     showMoveSubmenu = false
-                    onMoveToFolder(id)
+                    onMoveToFolder(null)
                   },
                 )
+                for ((id, name) in folders) {
+                  DropdownMenuItem(
+                    text = { Text(name) },
+                    onClick = {
+                      showMenu = false
+                      showMoveSubmenu = false
+                      onMoveToFolder(id)
+                    },
+                  )
+                }
               }
             }
           }
         }
+      },
+      colors = ListItemDefaults.colors(containerColor = containerColor),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = if (indented) 16.dp else 0.dp)
+        .clickable(onClick = onClick)
+        .testTag("feedRow_${feed.url}"),
+    )
+  }
+}
+
+/** Warns under a feed's address that the feed has stopped publishing. */
+@Composable
+private fun QuietFeedLabel(quietness: FeedQuietness, modifier: Modifier = Modifier) {
+  val text =
+    when (quietness) {
+      FeedQuietness.NoArticles -> stringResource(R.string.quiet_feed_no_articles)
+
+      is FeedQuietness.Since -> {
+        val date = remember(quietness.newestArticleMillis) {
+          DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(quietness.newestArticleMillis))
+        }
+        stringResource(R.string.quiet_feed_since, date)
       }
-    },
-    colors = ListItemDefaults.colors(containerColor = containerColor),
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(start = if (indented) 16.dp else 0.dp)
-      .clickable(onClick = onClick)
-      .testTag("feedRow_${feed.url}"),
-  )
+    }
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    modifier = modifier
+      .padding(top = 2.dp)
+      .testTag("quietFeedWarning"),
+  ) {
+    Icon(
+      Icons.Filled.Warning,
+      contentDescription = null,
+      tint = RssOrangeLight,
+      modifier = Modifier.size(14.dp),
+    )
+    Text(
+      text = text,
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -956,7 +1041,10 @@ private fun ArticlesPane(
               onClick = onBack,
               modifier = Modifier.testTag("articlesBackButton"),
             ) {
-              Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+              Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+              )
             }
           }
         },
@@ -972,7 +1060,10 @@ private fun ArticlesPane(
                 strokeWidth = 2.dp,
               )
             } else {
-              Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
+              Icon(
+                Icons.Default.Refresh,
+                contentDescription = stringResource(R.string.action_refresh),
+              )
             }
           }
           IconButton(
@@ -980,7 +1071,10 @@ private fun ArticlesPane(
             enabled = articles.any { !it.isRead },
             modifier = Modifier.testTag("markAllReadButton"),
           ) {
-            Icon(Icons.Default.Check, contentDescription = stringResource(R.string.action_mark_all_read))
+            Icon(
+              Icons.Default.Check,
+              contentDescription = stringResource(R.string.action_mark_all_read),
+            )
           }
         },
       )
@@ -990,7 +1084,7 @@ private fun ArticlesPane(
       modifier = Modifier
         .fillMaxSize()
         .padding(innerPadding)
-        .consumeWindowInsets(innerPadding)
+        .consumeWindowInsets(innerPadding),
     ) {
       OutlinedTextField(
         value = uiState.searchQuery,
@@ -1003,7 +1097,10 @@ private fun ArticlesPane(
         trailingIcon = {
           if (uiState.searchQuery.isNotEmpty()) {
             IconButton(onClick = { onSearchQueryChange("") }) {
-              Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.action_clear_search))
+              Icon(
+                Icons.Default.Clear,
+                contentDescription = stringResource(R.string.action_clear_search),
+              )
             }
           }
         },
@@ -1169,11 +1266,29 @@ private fun ArticleRowItem(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        val unreadDescription = stringResource(R.string.article_unread_state)
+        // The dot keeps its space when read, so read and unread titles line up.
+        Box(
+          modifier = Modifier
+            .size(10.dp)
+            .clip(CircleShape)
+            .background(
+              if (article.isRead) Color.Transparent else MaterialTheme.colorScheme.primary,
+            )
+            .testTag(
+              if (article.isRead) "readDot_${article.guid}" else "unreadDot_${article.guid}",
+            ),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        val colors = MaterialTheme.colorScheme
         Text(
           text = article.title,
           style = MaterialTheme.typography.titleMedium,
           fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
-          modifier = Modifier.weight(1f),
+          color = if (article.isRead) colors.onSurfaceVariant else colors.onSurface,
+          modifier = Modifier
+            .weight(1f)
+            .semantics { if (!article.isRead) stateDescription = unreadDescription },
         )
         if (article.isStarred) {
           Spacer(modifier = Modifier.width(6.dp))
@@ -1221,7 +1336,13 @@ private fun ArticleRowItem(
           modifier = Modifier.testTag("toggleRead_${article.guid}"),
         ) {
           Text(
-            text = if (article.isRead) stringResource(R.string.action_mark_unread) else stringResource(R.string.action_mark_read),
+            text = if (article.isRead) {
+              stringResource(
+                R.string.action_mark_unread,
+              )
+            } else {
+              stringResource(R.string.action_mark_read)
+            },
             style = MaterialTheme.typography.labelMedium,
           )
         }
@@ -1231,7 +1352,13 @@ private fun ArticleRowItem(
           modifier = Modifier.testTag("toggleStar_${article.guid}"),
         ) {
           Text(
-            text = if (article.isStarred) stringResource(R.string.action_unstar) else stringResource(R.string.action_star),
+            text = if (article.isStarred) {
+              stringResource(
+                R.string.action_unstar,
+              )
+            } else {
+              stringResource(R.string.action_star)
+            },
             style = MaterialTheme.typography.labelMedium,
           )
         }
@@ -1271,6 +1398,7 @@ private fun EmptyArticlesState(
             Text(stringResource(R.string.action_add_feed))
           }
         }
+
         uiState.searchQuery.trim().isNotEmpty() -> {
           Text(
             text = stringResource(R.string.empty_no_results_title),
@@ -1283,6 +1411,7 @@ private fun EmptyArticlesState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+
         uiState.selectedFilter == FeedFilter.Unread -> {
           Text(
             text = stringResource(R.string.empty_all_caught_up_title),
@@ -1295,6 +1424,7 @@ private fun EmptyArticlesState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+
         uiState.selectedFilter == FeedFilter.Starred -> {
           Text(
             text = stringResource(R.string.empty_no_starred_title),
@@ -1307,6 +1437,7 @@ private fun EmptyArticlesState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+
         else -> {
           Text(
             text = stringResource(R.string.empty_no_articles_title),
@@ -1375,7 +1506,7 @@ private fun ArticleDetailPane(
       title = { Text(stringResource(R.string.load_images_dialog_title)) },
       text = {
         Text(
-          stringResource(R.string.load_images_dialog_message)
+          stringResource(R.string.load_images_dialog_message),
         )
       },
       confirmButton = {
@@ -1415,7 +1546,10 @@ private fun ArticleDetailPane(
               onClick = onBack,
               modifier = Modifier.testTag("detailBackButton"),
             ) {
-              Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+              Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+              )
             }
           }
         },
@@ -1424,7 +1558,15 @@ private fun ArticleDetailPane(
             onClick = onToggleStarred,
             modifier = Modifier.testTag("detailStarButton"),
           ) {
-            Text(if (article.isStarred) stringResource(R.string.action_unstar) else stringResource(R.string.action_star))
+            Text(
+              if (article.isStarred) {
+                stringResource(
+                  R.string.action_unstar,
+                )
+              } else {
+                stringResource(R.string.action_star)
+              },
+            )
           }
           if (originalUrl != null) {
             TextButton(
@@ -1437,8 +1579,8 @@ private fun ArticleDetailPane(
                     R.string.action_watch_video
                   } else {
                     R.string.action_open_full_article
-                  }
-                )
+                  },
+                ),
               )
             }
           }
@@ -1450,7 +1592,7 @@ private fun ArticleDetailPane(
       modifier = Modifier
         .fillMaxSize()
         .padding(innerPadding)
-        .consumeWindowInsets(innerPadding)
+        .consumeWindowInsets(innerPadding),
     ) {
       Row(
         modifier = Modifier
@@ -1459,7 +1601,13 @@ private fun ArticleDetailPane(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = if (imagesAllowed) stringResource(R.string.images_enabled_status) else stringResource(R.string.images_disabled_status),
+          text = if (imagesAllowed) {
+            stringResource(
+              R.string.images_enabled_status,
+            )
+          } else {
+            stringResource(R.string.images_disabled_status)
+          },
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.weight(1f),
@@ -1474,7 +1622,15 @@ private fun ArticleDetailPane(
           },
           modifier = Modifier.testTag("toggleImagesButton"),
         ) {
-          Text(if (imagesAllowed) stringResource(R.string.action_hide_images) else stringResource(R.string.action_load_images))
+          Text(
+            if (imagesAllowed) {
+              stringResource(
+                R.string.action_hide_images,
+              )
+            } else {
+              stringResource(R.string.action_load_images)
+            },
+          )
         }
       }
       HorizontalDivider()
@@ -1566,6 +1722,7 @@ private fun PlainRssScreenCompactPreview() {
       onArticleOrderChange = {},
       onFeedOrderChange = {},
       onDateDisplayChange = {},
+      onQuietFeedWarningChange = {},
       onRequestImportOpml = {},
       onRequestExportOpml = {},
       onOpenExternalUrl = {},

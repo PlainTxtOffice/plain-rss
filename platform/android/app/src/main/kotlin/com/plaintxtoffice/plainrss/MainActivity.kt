@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -29,7 +30,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.core.net.toUri
 
 /**
  * Main entrypoint activity for the Plain RSS Android application.
@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
       }
 
       val importOpmlLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = ActivityResultContracts.OpenDocument(),
       ) { uri: Uri? ->
         if (uri != null) {
           readOpmlFromUri(uri)
@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
       }
 
       val exportOpmlLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/x-opml")
+        contract = ActivityResultContracts.CreateDocument("text/x-opml"),
       ) { uri: Uri? ->
         if (uri != null) {
           writeOpmlToUri(uri)
@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
           onArticleOrderChange = viewModel::setArticleOrder,
           onFeedOrderChange = viewModel::setFeedOrder,
           onDateDisplayChange = viewModel::setDateDisplay,
+          onQuietFeedWarningChange = viewModel::setQuietFeedWarning,
           onRequestImportOpml = {
             importOpmlLauncher.launch(arrayOf("*/*"))
           },

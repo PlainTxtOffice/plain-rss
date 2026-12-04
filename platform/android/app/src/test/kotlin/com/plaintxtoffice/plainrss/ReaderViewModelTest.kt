@@ -56,7 +56,7 @@ class ReaderViewModelTest {
               summary = "Summary 1",
               guid = "g1",
               publishedAt = 1_000L,
-            )
+            ),
           ),
         ),
         etag = "\"v1\"",
@@ -83,47 +83,48 @@ class ReaderViewModelTest {
   }
 
   @Test
-  fun selectArticleAndImagePermissions_marksReadAndResetsPermissionOnSwitchOrBackground() = runTest {
-    val fakeFetcher = FakeFeedFetcher().apply {
-      feeds["https://example.com/feed.xml"] = FetchedFeed(
-        parsed = ParsedFeed(
-          title = "Example Feed",
-          articles = listOf(
-            ParsedArticle(title = "Post 1", guid = "g1", publishedAt = 2_000L),
-            ParsedArticle(title = "Post 2", guid = "g2", publishedAt = 1_000L),
+  fun selectArticleAndImagePermissions_marksReadAndResetsPermissionOnSwitchOrBackground() =
+    runTest {
+      val fakeFetcher = FakeFeedFetcher().apply {
+        feeds["https://example.com/feed.xml"] = FetchedFeed(
+          parsed = ParsedFeed(
+            title = "Example Feed",
+            articles = listOf(
+              ParsedArticle(title = "Post 1", guid = "g1", publishedAt = 2_000L),
+              ParsedArticle(title = "Post 2", guid = "g2", publishedAt = 1_000L),
+            ),
           ),
         )
+      }
+      val viewModel = ReaderViewModel(
+        primaryStore = InMemoryLibraryStore(),
+        preferencesRepository = InMemoryPreferencesRepository(),
+        feedFetcher = fakeFetcher,
       )
+      viewModel.addFeed("https://example.com/feed.xml")
+
+      val articles = viewModel.uiState.value.visibleArticles
+      val firstId = articles[0].id
+      val secondId = articles[1].id
+
+      viewModel.selectArticle(firstId)
+      assertTrue(viewModel.uiState.value.articles.first { it.id == firstId }.isRead)
+      assertFalse(viewModel.uiState.value.imagesAllowedForSelectedArticle)
+
+      viewModel.allowImagesForCurrentArticle()
+      assertTrue(viewModel.uiState.value.imagesAllowedForSelectedArticle)
+
+      // Switching articles revokes temporary image permission
+      viewModel.selectArticle(secondId)
+      assertFalse(viewModel.uiState.value.imagesAllowedForSelectedArticle)
+
+      viewModel.allowImagesForCurrentArticle()
+      assertTrue(viewModel.uiState.value.imagesAllowedForSelectedArticle)
+
+      // Backgrounding revokes temporary image permission
+      viewModel.onAppBackgrounded()
+      assertFalse(viewModel.uiState.value.imagesAllowedForSelectedArticle)
     }
-    val viewModel = ReaderViewModel(
-      primaryStore = InMemoryLibraryStore(),
-      preferencesRepository = InMemoryPreferencesRepository(),
-      feedFetcher = fakeFetcher,
-    )
-    viewModel.addFeed("https://example.com/feed.xml")
-
-    val articles = viewModel.uiState.value.visibleArticles
-    val firstId = articles[0].id
-    val secondId = articles[1].id
-
-    viewModel.selectArticle(firstId)
-    assertTrue(viewModel.uiState.value.articles.first { it.id == firstId }.isRead)
-    assertFalse(viewModel.uiState.value.imagesAllowedForSelectedArticle)
-
-    viewModel.allowImagesForCurrentArticle()
-    assertTrue(viewModel.uiState.value.imagesAllowedForSelectedArticle)
-
-    // Switching articles revokes temporary image permission
-    viewModel.selectArticle(secondId)
-    assertFalse(viewModel.uiState.value.imagesAllowedForSelectedArticle)
-
-    viewModel.allowImagesForCurrentArticle()
-    assertTrue(viewModel.uiState.value.imagesAllowedForSelectedArticle)
-
-    // Backgrounding revokes temporary image permission
-    viewModel.onAppBackgrounded()
-    assertFalse(viewModel.uiState.value.imagesAllowedForSelectedArticle)
-  }
 
   @Test
   fun foldersAndFiltering_organizesFeedsAndMovesToUnfiledOnFolderRemoval() = runTest {
@@ -132,7 +133,7 @@ class ReaderViewModelTest {
         parsed = ParsedFeed(
           title = "Tech Feed",
           articles = listOf(ParsedArticle(title = "Kotlin News", guid = "k1")),
-        )
+        ),
       )
     }
     val viewModel = ReaderViewModel(
@@ -195,11 +196,18 @@ class ReaderViewModelTest {
   fun removingFeedDuringRefresh_doesNotBringItBack() = runTest {
     val url = "https://example.com/feed.xml"
     val feed = FetchedFeed(
-      parsed = ParsedFeed(title = "Example Feed", articles = listOf(ParsedArticle(title = "Post", guid = "g1")))
+      parsed = ParsedFeed(
+        title = "Example Feed",
+        articles = listOf(ParsedArticle(title = "Post", guid = "g1")),
+      ),
     )
     val gate = CompletableDeferred<Unit>()
     val fetcher = object : FeedFetcher {
-      override suspend fun fetch(url: String, etag: String?, lastModified: String?): FeedFetchResult {
+      override suspend fun fetch(
+        url: String,
+        etag: String?,
+        lastModified: String?,
+      ): FeedFetchResult {
         gate.await()
         return FeedFetchResult.Fetched(feed)
       }
@@ -229,8 +237,10 @@ class ReaderViewModelTest {
     val url = "https://example.com/feed.xml"
     val otherUrl = "https://example.org/feed.xml"
     val fakeFetcher = FakeFeedFetcher().apply {
-      feeds[url] = FetchedFeed(parsed = ParsedFeed(title = "Publisher Title", articles = emptyList()))
-      feeds[otherUrl] = FetchedFeed(parsed = ParsedFeed(title = "Other Title", articles = emptyList()))
+      feeds[url] =
+        FetchedFeed(parsed = ParsedFeed(title = "Publisher Title", articles = emptyList()))
+      feeds[otherUrl] =
+        FetchedFeed(parsed = ParsedFeed(title = "Other Title", articles = emptyList()))
     }
     val store = InMemoryLibraryStore()
     val viewModel = ReaderViewModel(
@@ -267,7 +277,10 @@ class ReaderViewModelTest {
     }
     val fakeFetcher = FakeFeedFetcher().apply {
       feeds["https://example.com/feed.xml"] = FetchedFeed(
-        parsed = ParsedFeed(title = "Example Feed", articles = listOf(ParsedArticle(title = "Post", guid = "g1")))
+        parsed = ParsedFeed(
+          title = "Example Feed",
+          articles = listOf(ParsedArticle(title = "Post", guid = "g1")),
+        ),
       )
     }
     val viewModel = ReaderViewModel(

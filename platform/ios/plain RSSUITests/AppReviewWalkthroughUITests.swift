@@ -99,14 +99,13 @@ final class AppReviewWalkthroughUITests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
         pause(2)
 
+        // The privacy policy opens on plaintxtoffice.com in Safari; the walkthrough then returns to the app.
         openFromMore("privacyPolicyButton")
-        XCTAssertTrue(app.buttons["privacyPolicyDone"].waitForExistence(timeout: 5))
-        pause(4)
-        app.swipeUp()
-        pause(3)
-        app.swipeUp()
-        pause(3)
-        app.buttons["privacyPolicyDone"].tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10))
+        pause(5)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         pause(2)
 
         openFromMore("sendFeedbackButton")
