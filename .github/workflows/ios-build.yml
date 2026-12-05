@@ -33,7 +33,10 @@ jobs:
         working-directory: platform/ios
         run: |
           xcodebuild -version
-          xcodebuild -project "plain RSS.xcodeproj" -scheme "plain RSS" \
+          # The SwiftLint build tool plug-in cannot be trusted interactively on
+          # a runner, so skip Xcode's plug-in validation prompt.
+          xcodebuild -skipPackagePluginValidation \
+            -project "plain RSS.xcodeproj" -scheme "plain RSS" \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/derived-data CODE_SIGNING_ALLOWED=NO build
 
