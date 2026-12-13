@@ -101,182 +101,204 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: $preferredColumn) {
-            List(selection: $feedFilter) {
-                Section("Feeds") {
-                    Label("All Articles", systemImage: "tray.full")
-                        .tag(FeedFilter.all)
-
-                    HStack {
-                        Label("Unread", systemImage: "circle.inset.filled")
-                        Spacer()
-                        if !unreadArticles.isEmpty {
-                            Text("\(unreadArticles.count)").font(.caption).foregroundStyle(.secondary)
-                        }
+        splitViewWithAlerts
+            .sheet(isPresented: $showingSettings, onDismiss: { selectedArticle = nil }) { ReaderSettingsView() }
+            .sheet(isPresented: $showingFolders, onDismiss: { feedFilter = horizontalSizeClass == .regular ? .all : nil }) { FolderManagerView() }
+            .confirmationDialog("Remove feed and all its articles?", isPresented: Binding(get: { feedToDelete != nil }, set: { if !$0 { feedToDelete = nil } }), titleVisibility: .visible) {
+                Button("Remove feed", role: .destructive) {
+                    if let feed = feedToDelete {
+                        selectedArticle = nil
+                        feedFilter = horizontalSizeClass == .regular ? .all : nil
+                        modelContext.delete(feed)
+                        do { try modelContext.save() } catch { modelContext.rollback(); errorMessage = error.localizedDescription }
                     }
-                    .tag(FeedFilter.unread)
-
-                    Label("Starred", systemImage: "star.fill")
-                        .tag(FeedFilter.starred)
-
-                    builtInGroup(.unfiled)
-                    builtInGroup(.podcasts)
-                    builtInGroup(.youTube)
-                    ForEach(folders) { folder in userFolder(folder) }
-
-                    if feeds.isEmpty {
-                        Button {
-                            isAddingFeed = true
-                        } label: {
-                            Label("Add Your First Feed", systemImage: "plus.circle.fill")
-                        }
-
-                        Button {
-                            isImportingOPML = true
-                        } label: {
-                            Label("Import from Another App", systemImage: "square.and.arrow.down")
-                        }
-                    }
+                    feedToDelete = nil
+                }
+            } message: { Text("This also deletes starred articles in this feed. Removing a folder keeps its feeds and articles.") }
+            .sheet(isPresented: $showingFeedback) { FeedbackView() }
+            .sheet(isPresented: $isAddingFeed) {
+                AddFeedSheet { input in
+                    await addFeed(from: input)
                 }
             }
-            .navigationTitle("PlainRSS")
-            .testFlightFeedbackButton(isEnabled: showsFeedbackOnLists)
-            .alert("Import Complete", isPresented: Binding(
-                get: { importSummary != nil },
-                set: { if !$0 { importSummary = nil } }
+            // .data as well: other apps' OPML type identifiers vary, and the parser rejects non-OPML files.
+            .fileImporter(isPresented: $isImportingOPML, allowedContentTypes: [.opml, .xml, .data]) { result in
+                Task { await importOPML(from: result) }
+            }
+            .fileExporter(
+                isPresented: Binding(
+                    get: { exportDocument != nil },
+                    set: { if !$0 { exportDocument = nil } }
+                ),
+                document: exportDocument,
+                contentType: .opml,
+                defaultFilename: "PlainRSS Subscriptions"
+            ) { result in
+                if case .failure(let error) = result {
+                    errorMessage = error.localizedDescription
+                }
+            }
+    }
+
+    /// The three columns and their alerts. Split from `body` so the compiler checks
+    /// the view in parts; GitHub's slower Macs time out on one long expression.
+    private var splitViewWithAlerts: some View {
+        splitView
+            .alert("RSS Error", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
             )) {
-                Button("OK", role: .cancel) { importSummary = nil }
+                Button("OK", role: .cancel) { errorMessage = nil }
             } message: {
-                Text(importSummary ?? "")
+                Text(errorMessage ?? "Unknown error")
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Folders", systemImage: "folder.badge.gearshape") { showingFolders = true }
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        Task { await refreshAllFeeds() }
-                    } label: {
-                        if isRefreshing {
-                            ProgressView()
-                        } else {
-                            Label("Refresh", systemImage: "arrow.clockwise")
-                        }
-                    }
-                    .disabled(feeds.isEmpty || isRefreshing)
-
-                    Button {
-                        isAddingFeed = true
-                    } label: {
-                        Label("Add Feed", systemImage: "plus")
-                    }
-
-                    Menu {
-                        Button {
-                            isImportingOPML = true
-                        } label: {
-                            Label("Import OPML…", systemImage: "square.and.arrow.down")
-                        }
-                        .disabled(isRefreshing)
-
-                        Button("Settings", systemImage: "gearshape") { showingSettings = true }
-                            .accessibilityIdentifier("readerSettingsButton")
-
-                        // The full policy lives on plaintxtoffice.com rather than in the app.
-                        Link(destination: AppLinks.privacy) {
-                            Label("Privacy Policy", systemImage: "hand.raised")
-                        }
-                        .accessibilityIdentifier("privacyPolicyButton")
-
-                        Button("Send Feedback", systemImage: "envelope") { showingFeedback = true }
-                            .accessibilityIdentifier("sendFeedbackButton")
-
-                        Button(action: exportFeeds) {
-                            Label("Export OPML…", systemImage: "square.and.arrow.up")
-                        }
-                        .disabled(feeds.isEmpty)
-                    } label: {
-                        Label("More", systemImage: "ellipsis")
-                    }
+            .onAppear {
+                if horizontalSizeClass == .regular, feedFilter == nil {
+                    feedFilter = .all
                 }
             }
+            .task { await refreshIfStale() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await refreshIfStale() } }
+            }
+            .alert("Rename Feed", isPresented: Binding(get: { feedToRename != nil }, set: { if !$0 { feedToRename = nil } })) {
+                TextField("Feed name", text: $renameText)
+                Button("Save") { renameFeed() }
+                Button("Cancel", role: .cancel) { feedToRename = nil }
+            }
+            .confirmationDialog("Mark all shown articles as read?", isPresented: $confirmMarkAllRead, titleVisibility: .visible) {
+                Button("Mark as Read") { markVisibleAsRead() }
+            }
+    }
+
+    private var splitView: some View {
+        NavigationSplitView(preferredCompactColumn: $preferredColumn) {
+            feedList
         } content: {
             articleList
                 .testFlightFeedbackButton(isEnabled: showsFeedbackOnLists)
         } detail: {
-            Group {
-                if let selectedArticle {
-                    ArticleDetailView(article: selectedArticle)
-                } else {
-                    ContentUnavailableView(
-                        "Select an Article",
-                        systemImage: "doc.text.magnifyingglass"
-                    )
+            detailColumn
+        }
+    }
+
+    /// The sidebar: the library, the groups and folders, and their toolbar.
+    private var feedList: some View {
+        List(selection: $feedFilter) {
+            Section("Feeds") {
+                Label("All Articles", systemImage: "tray.full")
+                    .tag(FeedFilter.all)
+
+                HStack {
+                    Label("Unread", systemImage: "circle.inset.filled")
+                    Spacer()
+                    if !unreadArticles.isEmpty {
+                        Text("\(unreadArticles.count)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .tag(FeedFilter.unread)
+
+                Label("Starred", systemImage: "star.fill")
+                    .tag(FeedFilter.starred)
+
+                builtInGroup(.unfiled)
+                builtInGroup(.podcasts)
+                builtInGroup(.youTube)
+                ForEach(folders) { folder in userFolder(folder) }
+
+                if feeds.isEmpty {
+                    Button {
+                        isAddingFeed = true
+                    } label: {
+                        Label("Add Your First Feed", systemImage: "plus.circle.fill")
+                    }
+
+                    Button {
+                        isImportingOPML = true
+                    } label: {
+                        Label("Import from Another App", systemImage: "square.and.arrow.down")
+                    }
                 }
             }
-            .testFlightFeedbackButton()
         }
-        .alert("RSS Error", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
+        .navigationTitle("PlainRSS")
+        .testFlightFeedbackButton(isEnabled: showsFeedbackOnLists)
+        .alert("Import Complete", isPresented: Binding(
+            get: { importSummary != nil },
+            set: { if !$0 { importSummary = nil } }
         )) {
-            Button("OK", role: .cancel) { errorMessage = nil }
+            Button("OK", role: .cancel) { importSummary = nil }
         } message: {
-            Text(errorMessage ?? "Unknown error")
+            Text(importSummary ?? "")
         }
-        .onAppear {
-            if horizontalSizeClass == .regular, feedFilter == nil {
-                feedFilter = .all
-            }
+        .toolbar { feedListToolbar }
+    }
+
+    @ToolbarContentBuilder
+    private var feedListToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button("Folders", systemImage: "folder.badge.gearshape") { showingFolders = true }
         }
-        .task { await refreshIfStale() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await refreshIfStale() } }
-        }
-        .alert("Rename Feed", isPresented: Binding(get: { feedToRename != nil }, set: { if !$0 { feedToRename = nil } })) {
-            TextField("Feed name", text: $renameText)
-            Button("Save") { renameFeed() }
-            Button("Cancel", role: .cancel) { feedToRename = nil }
-        }
-        .confirmationDialog("Mark all shown articles as read?", isPresented: $confirmMarkAllRead, titleVisibility: .visible) {
-            Button("Mark as Read") { markVisibleAsRead() }
-        }
-        .sheet(isPresented: $showingSettings, onDismiss: { selectedArticle = nil }) { ReaderSettingsView() }
-        .sheet(isPresented: $showingFolders, onDismiss: { feedFilter = horizontalSizeClass == .regular ? .all : nil }) { FolderManagerView() }
-        .confirmationDialog("Remove feed and all its articles?", isPresented: Binding(get: { feedToDelete != nil }, set: { if !$0 { feedToDelete = nil } }), titleVisibility: .visible) {
-            Button("Remove feed", role: .destructive) {
-                if let feed = feedToDelete {
-                    selectedArticle = nil
-                    feedFilter = horizontalSizeClass == .regular ? .all : nil
-                    modelContext.delete(feed)
-                    do { try modelContext.save() } catch { modelContext.rollback(); errorMessage = error.localizedDescription }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                Task { await refreshAllFeeds() }
+            } label: {
+                if isRefreshing {
+                    ProgressView()
+                } else {
+                    Label("Refresh", systemImage: "arrow.clockwise")
                 }
-                feedToDelete = nil
             }
-        } message: { Text("This also deletes starred articles in this feed. Removing a folder keeps its feeds and articles.") }
-        .sheet(isPresented: $showingFeedback) { FeedbackView() }
-        .sheet(isPresented: $isAddingFeed) {
-            AddFeedSheet { input in
-                await addFeed(from: input)
+            .disabled(feeds.isEmpty || isRefreshing)
+
+            Button {
+                isAddingFeed = true
+            } label: {
+                Label("Add Feed", systemImage: "plus")
+            }
+
+            Menu {
+                Button {
+                    isImportingOPML = true
+                } label: {
+                    Label("Import OPML…", systemImage: "square.and.arrow.down")
+                }
+                .disabled(isRefreshing)
+
+                Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                    .accessibilityIdentifier("readerSettingsButton")
+
+                // The full policy lives on plaintxtoffice.com rather than in the app.
+                Link(destination: AppLinks.privacy) {
+                    Label("Privacy Policy", systemImage: "hand.raised")
+                }
+                .accessibilityIdentifier("privacyPolicyButton")
+
+                Button("Send Feedback", systemImage: "envelope") { showingFeedback = true }
+                    .accessibilityIdentifier("sendFeedbackButton")
+
+                Button(action: exportFeeds) {
+                    Label("Export OPML…", systemImage: "square.and.arrow.up")
+                }
+                .disabled(feeds.isEmpty)
+            } label: {
+                Label("More", systemImage: "ellipsis")
             }
         }
-        // .data as well: other apps' OPML type identifiers vary, and the parser rejects non-OPML files.
-        .fileImporter(isPresented: $isImportingOPML, allowedContentTypes: [.opml, .xml, .data]) { result in
-            Task { await importOPML(from: result) }
-        }
-        .fileExporter(
-            isPresented: Binding(
-                get: { exportDocument != nil },
-                set: { if !$0 { exportDocument = nil } }
-            ),
-            document: exportDocument,
-            contentType: .opml,
-            defaultFilename: "PlainRSS Subscriptions"
-        ) { result in
-            if case .failure(let error) = result {
-                errorMessage = error.localizedDescription
+    }
+
+    private var detailColumn: some View {
+        Group {
+            if let selectedArticle {
+                ArticleDetailView(article: selectedArticle)
+            } else {
+                ContentUnavailableView(
+                    "Select an Article",
+                    systemImage: "doc.text.magnifyingglass"
+                )
             }
         }
+        .testFlightFeedbackButton()
     }
 
     @ViewBuilder
