@@ -42,3 +42,9 @@ platform/windows/dev-docs/build_instructions/nuitka/installing_nuitka.md
 installing_nuitka.md
 .agents/skills_export/*
 !.agents/skills_export/README.md
+
+# Track only the top-level index for each converted PDF.
+!/.agents/pdf2project/
+/.agents/pdf2project/**
+!/.agents/pdf2project/*/
+!/.agents/pdf2project/*/index.md

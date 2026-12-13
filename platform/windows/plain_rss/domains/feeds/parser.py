@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from html import escape
 from typing import Any
+from urllib.parse import urlsplit
 
 import defusedxml.ElementTree
 
@@ -14,6 +15,22 @@ from plain_rss.domains.feeds.content import ReaderContent, media_description
 from plain_rss.domains.feeds.models import FeedEntry, ParsedFeed
 
 ISO_DATE_LENGTH = 10
+_MEDIA_EXTENSIONS = frozenset(
+    {
+        "mp3",
+        "m4a",
+        "m4b",
+        "aac",
+        "ogg",
+        "oga",
+        "opus",
+        "wav",
+        "flac",
+        "mp4",
+        "m4v",
+        "mov",
+    }
+)
 type XmlElement = Any
 
 
@@ -38,12 +55,43 @@ def parse_feed(payload: bytes, base: str = "") -> ParsedFeed:
         if channel is not None:
             feed_title = _child_text(channel, "title") or feed_title
     entry_name = "item" if is_rss or is_rdf else "entry"
-    entries = tuple(
-        _parse_entry(element, feed_title, base)
+    elements = [
+        element
         for element in feed_element
         if _local_name(element.tag) == entry_name
+    ]
+    entries = tuple(
+        _parse_entry(element, feed_title, base) for element in elements
     )
-    return ParsedFeed(title=feed_title, entries=entries)
+    episodes = sum(1 for element in elements if _is_episode(element))
+    return ParsedFeed(
+        title=feed_title,
+        entries=entries,
+        is_podcast=episodes > 0 and episodes * 2 >= len(elements),
+    )
+
+
+def _is_episode(element: XmlElement) -> bool:
+    """Tell whether an entry carries an audio or video attachment.
+
+    - The attachment's type decides. Without a usable type, a known media
+      file extension does.
+    """
+    for child in element:
+        if (
+            _local_name(child.tag) != "enclosure"
+            and child.get("rel") != "enclosure"
+        ):
+            continue
+        kind = child.get("type", "").strip().lower()
+        if kind.startswith(("audio/", "video/")):
+            return True
+        if kind in {"", "application/octet-stream"}:
+            address = child.get("url") or child.get("href") or ""
+            path = urlsplit(address).path.lower()
+            if path.rpartition(".")[2] in _MEDIA_EXTENSIONS:
+                return True
+    return False
 
 
 def _parse_entry(element: XmlElement, feed_title: str, base: str) -> FeedEntry:

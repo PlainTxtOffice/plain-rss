@@ -51,6 +51,7 @@ object RssFeedParser {
     return ParsedFeed(
       title = handler.feedTitle,
       articles = handler.articles,
+      isPodcast = PodcastFeeds.isPodcast(handler.episodeCount, handler.articles.size),
     )
   }
 
@@ -94,6 +95,9 @@ object RssFeedParser {
     var feedTitle: String = "Untitled Feed"
     val articles: MutableList<ParsedArticle> = mutableListOf()
     var sawFeedRoot: Boolean = false
+
+    /** How many entries carry an audio or video attachment. */
+    var episodeCount: Int = 0
 
     private var currentElement: String = ""
     private val currentText = StringBuilder()
@@ -271,6 +275,7 @@ object RssFeedParser {
               }
             }
             enclosure?.let { (url, type) ->
+              if (PodcastFeeds.isEpisode(url, type)) episodeCount += 1
               MediaEntryContent.enclosureHtml(url, type)?.let { link ->
                 // First, so a long description never hides the way to play the episode.
                 item.contentHtml = link + item.contentHtml.orEmpty()

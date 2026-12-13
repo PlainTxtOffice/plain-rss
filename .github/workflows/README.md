@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-11-25
 version: 0.4.1
-description: Build workflows for the Windows, Android, and iOS editions of Plain RSS.
+description: Build workflows for the Windows, Android, and iOS editions of PlainRSS.
 ---
 
 # GitHub Workflows
@@ -9,7 +9,7 @@ description: Build workflows for the Windows, Android, and iOS editions of Plain
 | Platform | Workflow | When it runs | Checks and artifacts |
 | --- | --- | --- | --- |
 | Windows | [CI](ci.yml) | Push to `main`, pull request, manual run, or Windows build | Ruff, mypy, pytest, and Markdown checks |
-| Windows | [Build](windows-build.yml) | Manual run or `v*` tag | Standalone and onefile Nuitka builds after CI passes |
+| Windows | [Build](windows-build.yml) | Manual run or `v*` tag | Standalone Nuitka build after CI passes |
 | Android | [Build](android-build.yml) | Platform or workflow changes on `main` or pull requests, `v*` tags, or manual runs | Android lint, unit tests, and debug APKs |
 | iOS | [Build](ios-build.yml) | Platform or workflow changes on `main` or pull requests, `v*` tags, or manual runs | Unsigned Debug app for iOS Simulator |
 
@@ -21,7 +21,8 @@ CI and the build workflow read the Python version from `requires-python` in
 `platform/windows/pyproject.toml`, so it is set in one place. The build
 workflow uses the
 [Nuitka scripts](../../platform/windows/scripts/nuitka/README.md) to package
-Plain RSS as a standalone folder and a portable executable. The hosted
+PlainRSS as a standalone folder. There is no onefile build: the portable
+download is that folder zipped with a marker file, made locally. The hosted
 runner uses free Nuitka and uploads unsigned artifacts. Signed releases use
 the same scripts on the configured Windows signing machine.
 

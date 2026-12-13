@@ -57,4 +57,29 @@ class OpmlCodecTest {
       OpmlParser.parse("<rss><channel></channel></rss>".toByteArray(Charsets.UTF_8))
     }
   }
+
+  @Test
+  fun parse_ignoresALoneFeedsContainer() {
+    val wrapped = """
+      <opml version="1.0"><body><outline text="feeds">
+        <outline text="Show" type="rss" xmlUrl="https://show.example/feed"/>
+        <outline text="Tech"><outline text="Blog" xmlUrl="https://tech.example/feed"/></outline>
+      </outline></body></opml>
+    """.trimIndent()
+    assertEquals(
+      listOf(null, "Tech"),
+      OpmlParser.parse(wrapped.toByteArray(Charsets.UTF_8)).map { it.folder },
+    )
+
+    val beside = """
+      <opml version="1.0"><body>
+        <outline text="Feeds"><outline text="Show" xmlUrl="https://show.example/feed"/></outline>
+        <outline text="News" xmlUrl="https://news.example/feed"/>
+      </body></opml>
+    """.trimIndent()
+    assertEquals(
+      listOf("Feeds", null),
+      OpmlParser.parse(beside.toByteArray(Charsets.UTF_8)).map { it.folder },
+    )
+  }
 }

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.stringResource
 import com.plaintxtoffice.plainrss.R
+import com.plaintxtoffice.plainrss.domain.FeedSection
+import com.plaintxtoffice.plainrss.domain.FeedSections
 import com.plaintxtoffice.plainrss.model.ArticleOrder
 import com.plaintxtoffice.plainrss.model.DateDisplay
 import com.plaintxtoffice.plainrss.model.Feed
@@ -79,6 +81,10 @@ internal fun articlesPaneTitle(
 
   FeedFilter.Unfiled -> stringResource(R.string.filter_unfiled)
 
+  FeedFilter.Podcasts -> stringResource(R.string.filter_podcasts)
+
+  FeedFilter.YouTube -> stringResource(R.string.filter_youtube)
+
   is FeedFilter.Folder ->
     folders.firstOrNull { it.id == selectedFilter.id }?.name
       ?: stringResource(R.string.nav_title_folder_fallback)
@@ -87,3 +93,18 @@ internal fun articlesPaneTitle(
     feeds.firstOrNull { it.url == selectedFilter.url }?.title
       ?: stringResource(R.string.nav_title_articles_fallback)
 }
+
+/**
+ * The Move to folder entry that takes [feed] out of every folder, named for the group it would
+ * join. Null when one of the user's folders stands in for that group, since the folder is
+ * already in the list.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun noFolderLabel(feed: Feed, folders: List<FeedFolder>): String? =
+  when (FeedSections.sectionOf(feed.copy(folderId = null), folders)) {
+    FeedSection.Unfiled -> stringResource(R.string.filter_unfiled)
+    FeedSection.Podcasts -> stringResource(R.string.filter_podcasts)
+    FeedSection.YouTube -> stringResource(R.string.filter_youtube)
+    is FeedSection.Folder -> null
+  }

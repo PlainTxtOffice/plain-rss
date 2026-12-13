@@ -64,6 +64,7 @@ class PlainRssScreenTest {
           onArticleOrderChange = {},
           onFeedOrderChange = {},
           onDateDisplayChange = {},
+          onShowEmptyFoldersChange = {},
           onQuietFeedWarningChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
@@ -124,6 +125,7 @@ class PlainRssScreenTest {
           onArticleOrderChange = {},
           onFeedOrderChange = {},
           onDateDisplayChange = {},
+          onShowEmptyFoldersChange = {},
           onQuietFeedWarningChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
@@ -150,6 +152,100 @@ class PlainRssScreenTest {
       .assertContentDescriptionEquals("Expand Unfiled")
       .performClick()
     composeTestRule.onNodeWithText("Example Feed").assertIsDisplayed()
+  }
+
+  @Test
+  fun podcastsAndYouTube_haveTheirOwnGroups() {
+    var currentState by mutableStateOf(
+      ReaderUiState(
+        isLoaded = true,
+        feeds = listOf(
+          Feed(url = "https://example.com/feed.xml", title = "Example Feed"),
+          Feed(url = "https://example.com/show.xml", title = "Example Show", isPodcast = true),
+          Feed(
+            url = "https://www.youtube.com/feeds/videos.xml?playlist_id=PL1",
+            title = "Example Channel",
+          ),
+        ),
+      ),
+    )
+
+    composeTestRule.setContent {
+      PlainRssTheme {
+        PlainRssScreen(
+          uiState = currentState,
+          imageFetcher = fakeImageFetcher,
+          onSelectFilter = {},
+          onSelectArticle = {},
+          onSearchQueryChange = {},
+          onToggleArticleRead = {},
+          onToggleArticleStarred = {},
+          onMarkVisibleAsRead = {},
+          onAllowImages = {},
+          onHideImages = {},
+          onAddFeed = { null },
+          onRefreshAll = {},
+          onRenameFeed = { _, _ -> },
+          onMoveFeedToFolder = { _, _ -> },
+          onToggleFolderCollapsed = { id ->
+            val folded = currentState.preferences.collapsedFolders
+            currentState = currentState.copy(
+              preferences = currentState.preferences.copy(
+                collapsedFolders = if (id in folded) folded - id else folded + id,
+              ),
+            )
+          },
+          onRemoveFeed = {},
+          onSaveFolder = { _, _ -> null },
+          onRemoveFolder = {},
+          onRetentionChange = {},
+          onApplyRetentionToAll = {},
+          onRefreshOnOpenChange = {},
+          onArticleOrderChange = {},
+          onFeedOrderChange = {},
+          onDateDisplayChange = {},
+          onShowEmptyFoldersChange = {},
+          onQuietFeedWarningChange = {},
+          onRequestImportOpml = {},
+          onRequestExportOpml = {},
+          onOpenExternalUrl = {},
+          onClearErrorMessage = {},
+          onClearImportSummary = {},
+          onRetryStorage = {},
+          onContinueWithoutSaving = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("filterPodcasts").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("filterYouTube").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Example Show").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Example Channel").assertIsDisplayed()
+
+    // Folding Podcasts hides the show and leaves the other groups open.
+    composeTestRule.onNodeWithTag("toggle_filterPodcasts")
+      .assertContentDescriptionEquals("Collapse Podcasts")
+      .performClick()
+    composeTestRule.onNodeWithText("Example Show").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Example Feed").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Example Channel").assertIsDisplayed()
+    assertEquals(
+      setOf(ReaderPreferences.PODCASTS_FOLDER_ID),
+      currentState.preferences.collapsedFolders,
+    )
+
+    // A library without such feeds still lists both groups, without a fold arrow.
+    currentState = currentState.copy(feeds = currentState.feeds.take(1))
+    composeTestRule.onNodeWithTag("filterPodcasts").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("filterYouTube").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("toggle_filterPodcasts").assertDoesNotExist()
+
+    // With Show empty folders off, a group without feeds is hidden.
+    currentState =
+      currentState.copy(preferences = currentState.preferences.copy(showEmptyFolders = false))
+    composeTestRule.onNodeWithTag("filterPodcasts").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("filterYouTube").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("filterUnfiled").assertIsDisplayed()
   }
 
   @Test
@@ -206,6 +302,7 @@ class PlainRssScreenTest {
           onArticleOrderChange = {},
           onFeedOrderChange = {},
           onDateDisplayChange = {},
+          onShowEmptyFoldersChange = {},
           onQuietFeedWarningChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
@@ -326,6 +423,7 @@ class PlainRssScreenTest {
           onArticleOrderChange = {},
           onFeedOrderChange = {},
           onDateDisplayChange = {},
+          onShowEmptyFoldersChange = {},
           onQuietFeedWarningChange = { warning ->
             currentState =
               currentState.copy(

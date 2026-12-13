@@ -63,6 +63,8 @@ class ReaderSettings:
     date_display_format: DateDisplayFormat = "month_day_12_hour"
     # Sidebar scope keys of the folders shown collapsed, such as "folder:News".
     collapsed_folders: tuple[str, ...] = ()
+    # Whether the sidebar lists folders and built-in groups without feeds.
+    show_empty_folders: bool = True
 
 
 class SettingsRepository:
@@ -140,6 +142,7 @@ def _parse_settings(raw_settings: object) -> ReaderSettings:
         collapsed_folders=_normalize_collapsed_folders(
             raw_settings.get("collapsed_folders"),
         ),
+        show_empty_folders=raw_settings.get("show_empty_folders") is not False,
     )
 
 
@@ -152,7 +155,10 @@ def _normalize_collapsed_folders(raw_folders: object) -> tuple[str, ...]:
             key
             for key in raw_folders
             if isinstance(key, str)
-            and (key == "unfiled" or key.startswith("folder:"))
+            and (
+                key in {"unfiled", "podcasts", "youtube"}
+                or key.startswith("folder:")
+            )
         )
     )
 

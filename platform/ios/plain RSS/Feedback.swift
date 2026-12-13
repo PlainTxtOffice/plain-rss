@@ -40,7 +40,7 @@ nonisolated enum Feedback {
     }
 
     static func subject(for kind: FeedbackKind) -> String {
-        "Plain RSS \(kind.label) (iOS)"
+        "PlainRSS \(kind.label) (iOS)"
     }
 
     /// A `mailto:` address that opens a draft to `address` in the user's email app.
@@ -70,7 +70,7 @@ extension Feedback {
     @MainActor static func currentDeviceSummary() -> String {
         let info = Bundle.main.infoDictionary
         return deviceSummary(
-            appName: "Plain RSS",
+            appName: "PlainRSS",
             version: info?["CFBundleShortVersionString"] as? String ?? "",
             build: info?["CFBundleVersion"] as? String ?? "",
             systemName: UIDevice.current.systemName,

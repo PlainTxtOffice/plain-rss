@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.plaintxtoffice.plainrss.data.PreferencesRepository
+import com.plaintxtoffice.plainrss.domain.FeedSection
+import com.plaintxtoffice.plainrss.domain.FeedSections
 import com.plaintxtoffice.plainrss.domain.OpmlParser
 import com.plaintxtoffice.plainrss.domain.OpmlWriter
 import com.plaintxtoffice.plainrss.domain.ReaderLibrary
@@ -44,7 +46,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
 /**
- * Immutable UI state for the Plain RSS reader screens.
+ * Immutable UI state for the PlainRSS reader screens.
  */
 data class ReaderUiState(
   val isLoaded: Boolean = false,
@@ -85,33 +87,33 @@ data class ReaderUiState(
   val sortedFolders: List<FeedFolder>
     get() = folders.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
-  fun isUnfiled(feed: Feed): Boolean = folders.none { it.id == feed.folderId }
+  /** The feed-list group [feed] is shown under. */
+  fun sectionOf(feed: Feed): FeedSection = FeedSections.sectionOf(feed, folders)
+
+  /** The feeds of one feed-list group, in the list's order. */
+  fun feedsIn(section: FeedSection): List<Feed> = sortedFeeds.filter { sectionOf(it) == section }
 
   val unfiledFeeds: List<Feed>
-    get() = sortedFeeds.filter { isUnfiled(it) }
+    get() = feedsIn(FeedSection.Unfiled)
 
-  fun feedsInFolder(folderId: String): List<Feed> = sortedFeeds.filter { it.folderId == folderId }
+  fun feedsInFolder(folderId: String): List<Feed> = feedsIn(FeedSection.Folder(folderId))
+
+  private fun articlesIn(section: FeedSection): List<Article> {
+    val urls = feeds.filter { sectionOf(it) == section }.map { it.url }.toSet()
+    return articles.filter { it.feedUrl in urls }
+  }
 
   val visibleArticles: List<Article>
     get() {
-      val folderIds = folders.map { it.id }.toSet()
-      val unfiledFeedUrls =
-        feeds.filter { it.folderId == null || it.folderId !in folderIds }.map { it.url }.toSet()
       val filtered =
         when (val filter = selectedFilter) {
           null, FeedFilter.All -> articles
-
           FeedFilter.Unread -> articles.filter { !it.isRead }
-
           FeedFilter.Starred -> articles.filter { it.isStarred }
-
-          FeedFilter.Unfiled -> articles.filter { it.feedUrl in unfiledFeedUrls }
-
-          is FeedFilter.Folder -> {
-            val urlsInFolder = feeds.filter { it.folderId == filter.id }.map { it.url }.toSet()
-            articles.filter { it.feedUrl in urlsInFolder }
-          }
-
+          FeedFilter.Unfiled -> articlesIn(FeedSection.Unfiled)
+          FeedFilter.Podcasts -> articlesIn(FeedSection.Podcasts)
+          FeedFilter.YouTube -> articlesIn(FeedSection.YouTube)
+          is FeedFilter.Folder -> articlesIn(FeedSection.Folder(filter.id))
           is FeedFilter.FeedItem -> articles.filter { it.feedUrl == filter.url }
         }
       val query = searchQuery.trim()
@@ -143,7 +145,7 @@ data class ReaderUiState(
 }
 
 /**
- * Owns state, persistence, and feed synchronization for the Plain RSS Android application.
+ * Owns state, persistence, and feed synchronization for the PlainRSS Android application.
  */
 class ReaderViewModel(
   private val primaryStore: LibraryStore,
@@ -333,8 +335,11 @@ class ReaderViewModel(
           "That feed is already added."
         } else {
           applyFetchedFeed(fetched, resolvedUrl, createIfMissing = true)
-          // A new feed has no folder; open Unfiled so it is not added out of sight.
-          expandFolder(ReaderPreferences.UNFILED_FOLDER_ID)
+          // A new feed has no folder; open the group it lands in so it is not added out of sight.
+          val state = _uiState.value
+          state.feeds.firstOrNull { it.url == resolvedUrl }?.let { added ->
+            expandFolder(state.sectionOf(added).collapseId)
+          }
           saveLibraryOrThrow()
           null
         }
@@ -401,10 +406,13 @@ class ReaderViewModel(
           semaphore.withPermit {
             try {
               val currentFeed = _uiState.value.feeds.firstOrNull { it.url == feed.url } ?: feed
+              // A feed not yet checked for podcast episodes is downloaded in full once, since
+              // "not modified" would leave it unchecked.
+              val unchecked = currentFeed.isPodcast == null
               val result = feedFetcher.fetch(
                 url = currentFeed.url,
-                etag = currentFeed.etag,
-                lastModified = currentFeed.lastModified,
+                etag = currentFeed.etag.takeUnless { unchecked },
+                lastModified = currentFeed.lastModified.takeUnless { unchecked },
               )
               when (result) {
                 FeedFetchResult.NotModified -> {
@@ -466,6 +474,13 @@ class ReaderViewModel(
           existingFeed.title != existingFeed.url &&
           existingFeed.title != fetched.parsed.title
       val hasCustomTitle = existingFeed?.hasCustomTitle == true || keepsImportedTitle
+      // A download without entries says nothing about the feed's kind, so the last answer stands.
+      val isPodcast =
+        if (fetched.parsed.articles.isEmpty()) {
+          existingFeed?.isPodcast ?: false
+        } else {
+          fetched.parsed.isPodcast
+        }
       val updatedFeed =
         existingFeed?.copy(
           // A name the user chose wins over the publisher's title.
@@ -474,6 +489,7 @@ class ReaderViewModel(
           lastFetchedAt = now,
           etag = fetched.etag,
           lastModified = fetched.lastModified,
+          isPodcast = isPodcast,
         )
           ?: Feed(
             url = feedUrl,
@@ -482,6 +498,7 @@ class ReaderViewModel(
             etag = fetched.etag,
             lastModified = fetched.lastModified,
             retentionEnabled = true,
+            isPodcast = isPodcast,
           )
 
       val updatedFeeds =
@@ -574,7 +591,7 @@ class ReaderViewModel(
       input = name,
       folders = _uiState.value.folders,
       excludingId = editingFolderId,
-    ) ?: return "Use a unique name of 1–80 characters, other than Unfiled."
+    ) ?: return "Use a unique name of 1–80 characters, other than Unfiled, Podcasts or YouTube."
 
     _uiState.update { state ->
       val updatedFolders =
@@ -592,9 +609,10 @@ class ReaderViewModel(
   }
 
   /**
-   * Hides or shows the feeds of one folder in the feed list. [folderId] is a folder's id, or
-   * [ReaderPreferences.UNFILED_FOLDER_ID] for the feeds without a folder. A selected feed that
-   * becomes hidden hands the selection to its folder, so the highlighted row stays on screen.
+   * Hides or shows the feeds of one group in the feed list. [folderId] is a folder's id, or
+   * [ReaderPreferences.UNFILED_FOLDER_ID], [ReaderPreferences.PODCASTS_FOLDER_ID] or
+   * [ReaderPreferences.YOUTUBE_FOLDER_ID] for a built-in group. A selected feed that becomes
+   * hidden hands the selection to its group, so the highlighted row stays on screen.
    */
   fun toggleFolderCollapsed(folderId: String) {
     val collapsing = folderId !in _uiState.value.preferences.collapsedFolders
@@ -608,11 +626,10 @@ class ReaderViewModel(
     _uiState.update { state ->
       val selectedUrl = (state.selectedFilter as? FeedFilter.FeedItem)?.url ?: return@update state
       val feed = state.feeds.firstOrNull { it.url == selectedUrl } ?: return@update state
-      val unfiled = folderId == ReaderPreferences.UNFILED_FOLDER_ID
-      val hidden = if (unfiled) state.isUnfiled(feed) else feed.folderId == folderId
-      if (!hidden) return@update state
+      val section = state.sectionOf(feed)
+      if (section.collapseId != folderId) return@update state
       state.copy(
-        selectedFilter = if (unfiled) FeedFilter.Unfiled else FeedFilter.Folder(folderId),
+        selectedFilter = section.filter,
         selectedArticleId = null,
         imagePermissionArticleId = null,
       )
@@ -667,6 +684,10 @@ class ReaderViewModel(
 
   fun setDateDisplay(display: DateDisplay) {
     updatePreferences { it.copy(dateDisplay = display) }
+  }
+
+  fun setShowEmptyFolders(enabled: Boolean) {
+    updatePreferences { it.copy(showEmptyFolders = enabled) }
   }
 
   fun applyRetentionToAllFeeds() {
@@ -793,11 +814,10 @@ class ReaderViewModel(
   fun exportOpml(nowMillis: Long = clock()): String {
     val state = _uiState.value
     val opmlFeeds = state.sortedFeeds.map { feed ->
-      val folderName = state.folders.firstOrNull { it.id == feed.folderId }?.name
       OpmlFeed(
         title = feed.title,
         url = feed.url,
-        folder = folderName,
+        folder = FeedSections.exportName(feed, state.folders),
       )
     }
     return OpmlWriter.write(opmlFeeds, nowMillis)

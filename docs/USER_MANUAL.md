@@ -1,10 +1,10 @@
 ---
-last_updated: 2026-12-04
-version: 6.8.1
+last_updated: 2026-12-13
+version: 6.8.2
 product_versions:
-  windows: "1.0.0"
-  ios: "1.2.0"
-  android: "1.2.0"
+  windows: "1.1.1"
+  ios: "1.3.0"
+  android: "1.3.0"
 generated_from: "dev-docs/specs/USER_MANUAL_SPEC.instructions.md"
 ---
 
@@ -12,14 +12,14 @@ generated_from: "dev-docs/specs/USER_MANUAL_SPEC.instructions.md"
 
 ## Overview
 
-Plain RSS is an RSS and Atom reader for people who want to follow websites from
+PlainRSS is an RSS and Atom reader for people who want to follow websites from
 one place. The Windows app uses a desktop window with subscriptions, articles,
 and previews. iOS and Android use a feed list, article
 list, and article reader.
 
 This manual describes the current repository implementation. Windows metadata
-reports version **1.0.0**; iOS application metadata reports **1.2.0**, build
-**7**; Android application metadata reports **1.2.0**. Version 1.2.0 is
+reports version **1.1.1**; iOS application metadata reports **1.3.0**, build
+**10**; Android application metadata reports **1.3.0**. Version 1.2.0 is
 available on Google Play and the App Store. Features marked with an iOS or
 Android version need that version or later. Windows 1.0.0 is available as an
 installer and a portable program from the project's GitHub releases. Features
@@ -41,19 +41,19 @@ Install the Android app from Google Play or the iOS app from the App Store;
 neither needs an account or further setup. Once an installed copy is
 available, follow the tasks below.
 
-Windows 1.0.0 comes in two forms, and both hold the same app:
+The Windows app comes in two forms, and both hold the same app:
 
 | Form | File | What it does |
 | --- | --- | --- |
-| Installer | `plain-rss-setup.exe` | Installs Plain RSS for every user of the PC and adds a Start menu shortcut. Windows asks for administrator approval. A newer installer replaces the older version and keeps your library. |
-| Portable | `plain-rss-portable.exe` | Runs without installing. It keeps your library in a `plain-rss-data` folder beside the program, so both can sit on a USB drive. |
+| Installer | `plain-rss-setup.exe` | Installs PlainRSS for every user of the PC and adds a Start menu shortcut. Windows asks for administrator approval. A newer installer replaces the older version and keeps your library. |
+| Portable | `plain-rss-<version>-portable.zip` | Runs without installing. Unzip it and open `PlainRSS.exe` in the unzipped folder. It keeps your library in a `plain-rss-data` folder beside `PlainRSS.exe`, so the whole folder can sit on a USB drive. Release 1.0.0 offered `plain-rss-portable.exe` instead. |
 
 The two forms keep separate libraries; see
 [Locate Windows files](#locate-windows-files). Use OPML export and import to
-move subscriptions from one to the other. Both files are signed by Plain Text
+move subscriptions from one to the other. Both forms are signed by Plain Text
 Office LLC, and the release lists their SHA-256 checksums in `SHA256SUMS.txt`.
 
-<!-- Verified from: platform/windows/pyproject.toml; platform/windows/scripts/nuitka/onefile.ps1; platform/windows/scripts/advanced_installer/build-installer.ps1; platform/windows/scripts/advanced_installer/README.md; platform/windows/plain_rss/config/path_handler.py [resolve_storage]; platform/ios/plain RSS.xcodeproj/project.pbxproj; platform/android/app/build.gradle.kts [applicationId, minSdk]; gh release list [v1.0.0] -->
+<!-- Verified from: platform/windows/pyproject.toml; platform/windows/scripts/advanced_installer/build-installer.ps1; platform/windows/scripts/advanced_installer/README.md; platform/windows/plain_rss/config/path_handler.py [resolve_storage]; platform/windows/scripts/nuitka/README.md; platform/ios/plain RSS.xcodeproj/project.pbxproj; platform/android/app/build.gradle.kts [applicationId, minSdk]; gh release list [v1.0.0] -->
 
 ### Add your first subscription
 
@@ -74,17 +74,17 @@ implemented feed-adding workflow.
 
 ### Start on Windows
 
-Open **Plain RSS** from the Start menu after installing, or double-click the
-portable program. The window opens your saved library. By default it checks
-feeds on opening or returning, with 15 minutes between automatic checks. Choose
-**File > Quit** or close the window to exit. If a refresh is active, the app
-finishes stopping it before closing.
+Open **PlainRSS** from the Start menu after installing, or double-click
+`PlainRSS.exe` in the unzipped portable folder. The window opens your saved
+library. By default it checks feeds on opening or returning, with 15 minutes
+between automatic checks. Choose **File > Quit** or close the window to exit. If
+a refresh is active, the app finishes stopping it before closing.
 
 <!-- Verified from: platform/windows/plain_rss/main.py; platform/windows/plain_rss/gui/app.py; platform/windows/plain_rss/gui/views/root_window/window.py [closeEvent]; dev-docs/APPS.md (plaintxtoffice_manager) [Store Status, Windows: Code]; gh release list (no releases) -->
 
 ### Start on iOS
 
-Open the installed **Plain RSS** app. On a compact display, start from the feed
+Open the installed **PlainRSS** app. On a compact display, start from the feed
 list; on a wider display, the app can show multiple columns. Automatic refresh
 is enabled by default and checks feeds on opening or returning to the app,
 with at least 15 minutes between automatic attempts. On iOS 1.1.1, an automatic
@@ -96,7 +96,7 @@ when finished; there is no in-app Quit command.
 
 ### Start on Android
 
-Open the installed **Plain RSS** app. On a narrow display, start from the feed
+Open the installed **PlainRSS** app. On a narrow display, start from the feed
 list; on a wider display, the app shows the feed list, article list, and reader
 side by side. Automatic refresh is enabled by default and checks feeds on
 opening or returning to the app, with at least 15 minutes between automatic
@@ -112,8 +112,8 @@ with the device's Home navigation; there is no in-app Quit command.
 | Platform | Main areas and controls |
 | --- | --- |
 | Windows | Choose a collection, folder, or subscription in the sidebar. Search or sort articles in the middle pane and read the selection on the right. Open **Folders** to organize feeds. |
-| iOS | **All Articles**, **Unread**, **Starred**, **Unfiled**, folders, and individual feeds. Use **Add Feed**, **Refresh**, **Folders**, and **More** from the feed list. **More** contains settings, the privacy policy, **Send Feedback**, and OPML actions. |
-| Android | **All Articles**, **Unread**, **Starred**, **Unfiled**, folders, and individual feeds. Use **Folders**, **Refresh**, **Add Feed**, and **More** at the top of the feed list. **More** contains **Import OPML…**, **Settings**, **Privacy Policy**, **Send Feedback**, and **Export OPML…**. Each feed has an options button for moving, renaming, and removing it. |
+| iOS | **All Articles**, **Unread**, **Starred**, **Unfiled**, **Podcasts**, **YouTube**, folders, and individual feeds. Use **Add Feed**, **Refresh**, **Folders**, and **More** from the feed list. **More** contains settings, the privacy policy, **Send Feedback**, and OPML actions. |
+| Android | **All Articles**, **Unread**, **Starred**, **Unfiled**, **Podcasts**, **YouTube**, folders, and individual feeds. Use **Folders**, **Refresh**, **Add Feed**, and **More** at the top of the feed list. **More** contains **Import OPML…**, **Settings**, **Privacy Policy**, **Send Feedback**, and **Export OPML…**. Each feed has an options button for moving, renaming, and removing it. |
 
 On Windows, drag the pane dividers to adjust the reading space. On iOS and
 Android, select a feed or filter, then an article; use the navigation controls
@@ -228,6 +228,28 @@ choose **Feeds > Move to folder…** or **Rename feed…**. To rename or remove 
 folder, select it in the sidebar and use **Folders**. Removing a folder moves
 its feeds to **Unfiled** and keeps their articles.
 
+On Windows 1.1.0, podcasts and YouTube subscriptions have their own groups in
+the sidebar, after **Unfiled**. All three groups come before your own
+folders. A podcast or a YouTube channel or playlist that
+is in no folder is listed under **Podcasts** or **YouTube** instead of
+**Unfiled**. Each group has its own outline icon (a tray, a microphone, and a
+play button) so it stands apart from your folders. The groups collapse like
+folders and cannot be renamed or removed,
+and a new folder cannot be named **Unfiled**, **Podcasts**, or **YouTube**. The
+app decides what a podcast or YouTube feed is as described under
+[Organize iOS and Android feeds](#organize-ios-and-android-feeds); subscriptions
+from an earlier version move to their group after the next refresh. In
+**Move to folder…**, **Podcasts** or **YouTube** takes the place of **Unfiled**
+for such a feed, and removing its folder returns it to its group. A folder you
+already named **Podcasts** or **YouTube** lists those feeds instead of a second
+group with that name. OPML export writes the two groups as folders with those
+names.
+
+A folder or group that holds no feed is still listed. To hide empty ones,
+including **Unfiled** and your own folders, choose **File > Settings...** and
+clear **Show empty folders**. With it cleared and every subscription in
+**Unfiled**, the sidebar lists the subscriptions on their own.
+
 The sidebar lists each subscription under its folder, and subscriptions in no
 folder under **Unfiled**. A folder shows the unread total of its subscriptions.
 Click the arrow beside a folder to collapse or expand it, or select the folder
@@ -242,10 +264,10 @@ name shows the articles from all its subscriptions.
 1. Tap **Folders** from the feed list.
 1. Enter a folder name and use the add/save control. Names must be unique
    ignoring case, contain 1–80 characters after trimming, and not be
-   **Unfiled**.
-1. Open the feed's menu and choose **Move to folder**, then the folder or
-   **Unfiled**. On iOS this is the feed's context menu; on Android it is the
-   options button beside the feed.
+   **Unfiled**, **Podcasts**, or **YouTube**.
+1. Open the feed's menu and choose **Move to folder**, then the folder, or
+   **Unfiled** to take the feed out of its folder. On iOS this is the feed's
+   context menu; on Android it is the options button beside the feed.
 
 The folder manager also provides rename and removal controls. Removing a folder
 keeps its feeds and articles, moving the feeds to **Unfiled**. The feed's menu
@@ -256,10 +278,29 @@ On iOS 1.2.0 and Android 1.2.0, each folder and **Unfiled** show the unread
 total of their feeds and, when they hold feeds, an arrow at the right. Tap the
 arrow to collapse or expand the folder; tapping the folder's name still shows
 its articles. A collapsed folder keeps its unread total, and the app remembers
-which folders are collapsed. Adding a feed expands **Unfiled** so the new feed
-is in view.
+which folders are collapsed. Adding a feed expands the group it joins so the
+new feed is in view.
 
-<!-- Verified from: platform/ios/plain RSS/ReaderSettings.swift [FolderManagerView, folderName, remove]; platform/ios/plain RSS/ContentView.swift [feedRow, renameFeed, apply]; platform/ios/plain RSS/Item.swift [rename, adoptPublisherTitle]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Dialogs.kt [FolderManagerDialog]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FeedRowItem]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/ReaderLibrary.kt [validateFolderName, removeFolder]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [renameFeed, applyFetchedFeed, toggleFolderCollapsed]; platform/ios/plain RSS/ContentView.swift [folderRow, toggleFolder]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FilterRowItem] -->
+On iOS 1.3.0 and Android 1.3.0, podcasts and YouTube subscriptions have their
+own groups. A podcast or a YouTube channel or playlist that is in no folder is
+listed under **Podcasts** or **YouTube** instead of **Unfiled**. Each group
+shows an unread total and collapses like a folder; tapping its name shows the
+articles of its feeds. The groups cannot be renamed or removed. A group or
+folder that holds no feed is still listed; to hide empty ones, including
+**Unfiled** and your own folders, turn off **Show empty folders** in
+**Settings**.
+
+The app treats a feed as a podcast when at least half of its entries carry an
+audio or video attachment, and as a YouTube feed when it is the feed YouTube
+publishes for a channel or playlist. Subscriptions added in an earlier version
+move to their group after the next refresh. You can still move such a feed into
+a folder of your own; in its **Move to folder** menu, **Podcasts** or
+**YouTube** takes the place of **Unfiled**, and removing the folder returns the
+feed to its group. If you already have a folder named **Podcasts** or
+**YouTube**, the app lists those feeds in your folder instead of adding a
+second group with the same name.
+
+<!-- Verified from: platform/ios/plain RSS/ReaderSettings.swift [FolderManagerView, folderName, remove]; platform/ios/plain RSS/ContentView.swift [feedRow, renameFeed, apply]; platform/ios/plain RSS/Item.swift [rename, adoptPublisherTitle]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Dialogs.kt [FolderManagerDialog]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FeedRowItem]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/ReaderLibrary.kt [validateFolderName, removeFolder]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [renameFeed, applyFetchedFeed, toggleFolderCollapsed]; platform/ios/plain RSS/ContentView.swift [folderRow, toggleFolder, builtInGroup]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FilterRowItem, BUILT_IN_SECTIONS]; platform/ios/plain RSS/FeedSections.swift; platform/ios/plain RSS/MediaFeeds.swift [PodcastFeeds, isFeed]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/FeedSections.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/MediaFeeds.kt [PodcastFeeds, isFeed] -->
 
 ### Remove a subscription
 
@@ -388,6 +429,10 @@ another reader. After refreshing, the import summary counts added, duplicate,
 invalid, and failed downloads. **File > Export OPML…** saves titles, addresses,
 and folder assignments. Both mobile apps can import this export.
 
+Some apps, such as Pocket Casts, put every subscription in one container named
+**feeds**. Windows 1.1.0 does not turn that container into a folder, so those
+feeds land in **Unfiled**, **Podcasts**, or **YouTube**.
+
 <!-- Verified from: platform/windows/plain_rss/gui/views/root_window/window.py [_export_json]; platform/windows/plain_rss/gui/views/root_window/library_dialogs.py; platform/windows/plain_rss/domains/feeds/subscriptions.py [SubscriptionRepository] -->
 
 ### Import iOS and Android subscriptions
@@ -403,15 +448,24 @@ saved and then refreshed. A failed refresh does not mean the subscription was
 not imported. Folder outlines can recreate folder assignments; nested input
 uses the innermost enclosing folder rather than a nested folder hierarchy.
 
+Some apps, such as Pocket Casts, put every subscription in one container named
+**feeds**. iOS 1.3.0 and Android 1.3.0 do not turn that container into a
+folder, so those feeds land in **Unfiled**, **Podcasts**, or **YouTube**. A
+podcast shows in **Unfiled** until its first refresh finishes, which the import
+starts by itself.
+
 <!-- Verified from: platform/ios/plain RSS/OPML.swift [OPMLParser]; platform/ios/plain RSS/ContentView.swift [importOPML, folderID]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/OpmlCodec.kt [OpmlParser]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [importOpml]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/ReaderLibrary.kt [importSummaryText]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [FeedsPane] -->
 
 ### Export iOS and Android subscriptions
 
 Choose **More > Export OPML…**, then save the file at the destination offered by
-the device. The default filename is **Plain RSS Subscriptions**. Export includes
+the device. The default filename is **PlainRSS Subscriptions**. Export includes
 feed titles, URLs, and folder grouping for feeds; it does not export article
-text, read status, or stars. Empty folders have no feed records to export. The
-system file picker handles destination and replacement choices.
+text, read status, or stars. Empty folders have no feed records to export. On
+iOS 1.3.0 and Android 1.3.0, feeds in the **Podcasts** and **YouTube** groups
+are exported in folders with those names, and importing such a file puts them
+back in the groups. The system file picker handles destination and replacement
+choices.
 
 Use OPML when moving subscriptions between Windows, iOS, and Android. Windows
 also supports its original JSON export.
@@ -429,7 +483,7 @@ also supports its original JSON export.
 | Windows | **File > Settings...** | Change reader, sorting, refresh, and retention preferences. |
 | Windows | **File > Export JSON...** | Save the subscription list. |
 | Windows | **Help > Send Feedback...** | Open the feedback window. |
-| Windows | **Help > About Plain RSS** | Show application information. |
+| Windows | **Help > About PlainRSS** | Show application information. |
 | Windows | **File > Quit** | Close the application. |
 | iOS | **More**, swipe actions, and feed context menus | Access import/export, preferences, privacy, read/star controls, and feed organization. |
 | Android | **More**, swipe actions, article buttons, and feed options buttons | Access import/export, preferences, privacy, feedback, read/star controls, and feed organization. |
@@ -451,7 +505,7 @@ Where the Windows app keeps its files depends on how it was set up:
 | Setup | Data folder |
 | --- | --- |
 | Installed with the installer | `%LOCALAPPDATA%/plain-rss/` |
-| Portable program | `plain-rss-data/` beside the program, or `%LOCALAPPDATA%/plain-rss/` if that folder cannot be written, such as on read-only media |
+| Portable copy | `plain-rss-data/` beside `PlainRSS.exe`, or `%LOCALAPPDATA%/plain-rss/` if that folder cannot be written, such as on read-only media |
 
 Inside the data folder:
 
@@ -461,8 +515,9 @@ Inside the data folder:
 | Display preferences | `data/settings.json` |
 | Application log | `logs/rss_reader.log` |
 
-To move a portable copy, move the program and its `plain-rss-data` folder
-together. A newer portable program placed beside the same folder opens the same
+To move a portable copy, move its whole folder, which holds `PlainRSS.exe` and
+the `plain-rss-data` folder. To update it, unzip the newer version and move the
+`plain-rss-data` folder into it, beside `PlainRSS.exe`; it opens the same
 library. Uninstalling the installed app leaves `%LOCALAPPDATA%/plain-rss/` in
 place.
 
@@ -565,9 +620,9 @@ To report a bug or request a feature, email
 [feedback@plaintxtoffice.com](mailto:feedback@plaintxtoffice.com), use the
 contact form at <https://plaintxtoffice.com/contact/>, or open an issue in
 [GitHub Issues](https://github.com/PlainTxtOffice/plain-rss/issues), since
-Plain RSS is open source.
+PlainRSS is open source.
 
-<!-- Verified from: dev-docs/APPS.md (plaintxtoffice_manager) [Source and repositories: Plain RSS open source]; gh repo view PlainTxtOffice/plain-rss [hasIssuesEnabled] -->
+<!-- Verified from: dev-docs/APPS.md (plaintxtoffice_manager) [Source and repositories: PlainRSS open source]; gh repo view PlainTxtOffice/plain-rss [hasIssuesEnabled] -->
 
 Each app also has a feedback window:
 

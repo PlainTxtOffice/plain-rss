@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Main entrypoint activity for the Plain RSS Android application.
+ * Main entrypoint activity for the PlainRSS Android application.
  */
 class MainActivity : ComponentActivity() {
   private val viewModel: ReaderViewModel by viewModels {
@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
           onArticleOrderChange = viewModel::setArticleOrder,
           onFeedOrderChange = viewModel::setFeedOrder,
           onDateDisplayChange = viewModel::setDateDisplay,
+          onShowEmptyFoldersChange = viewModel::setShowEmptyFolders,
           onQuietFeedWarningChange = viewModel::setQuietFeedWarning,
           onRequestImportOpml = {
             importOpmlLauncher.launch(arrayOf("*/*"))

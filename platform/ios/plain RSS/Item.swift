@@ -13,6 +13,9 @@ final class Feed {
     var retentionEnabled: Bool = false
     // True once the user renames the feed, so a refresh keeps their title.
     var hasCustomTitle: Bool = false
+    // Whether the feed is a podcast, judged from its last download. Nil until a download has been
+    // checked, as for feeds saved by a version that did not record it.
+    var isPodcast: Bool?
 
     @Relationship(deleteRule: .cascade, inverse: \Article.feed)
     var articles: [Article] = []

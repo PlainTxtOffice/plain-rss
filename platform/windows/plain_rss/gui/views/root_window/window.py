@@ -81,7 +81,7 @@ class RootWindow(QMainWindow):
         self._settings_save_timer = QTimer(self)
         self._settings_save_timer.setSingleShot(True)
         self._settings_save_timer.timeout.connect(self._save_layout)
-        self.setWindowTitle("Plain RSS")
+        self.setWindowTitle("PlainRSS")
         self.resize(1220, 760)
         self._subscriptions_pane = SubscriptionListPane()
         self._articles_pane = ArticleListPane(
@@ -101,6 +101,9 @@ class RootWindow(QMainWindow):
         )
         self.setCentralWidget(self.workspace)
         self._subscriptions_pane.set_collapsed(self._settings.collapsed_folders)
+        self._subscriptions_pane.set_show_empty(
+            self._settings.show_empty_folders
+        )
         self._subscriptions_pane.currentItemChanged.connect(self._scope_changed)
         self._subscriptions_pane.collapsed_changed.connect(
             self._folders_collapsed
@@ -327,7 +330,8 @@ class RootWindow(QMainWindow):
             if not confirm(
                 self,
                 "Remove folder?",
-                f"Move the feeds in {name} to Unfiled and remove the folder?",
+                f"Remove the folder {name}? Its feeds move to Unfiled, "
+                "Podcasts or YouTube.",
             ):
                 return
             self.library.remove_folder(name)
@@ -517,6 +521,7 @@ class RootWindow(QMainWindow):
             settings.date_display_format
         )
         self._preview_pane.set_date_display_format(settings.date_display_format)
+        self._subscriptions_pane.set_show_empty(settings.show_empty_folders)
         self._render()
 
     def _focus_search(self) -> None:
@@ -534,7 +539,7 @@ class RootWindow(QMainWindow):
             "images contacts external servers and shares your IP "
             "address. Leaving the article or app clears image "
             "permission. Article and attachment links open outside "
-            "Plain RSS.",
+            "PlainRSS.",
         )
 
     @override

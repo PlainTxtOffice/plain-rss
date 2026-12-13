@@ -27,6 +27,12 @@ nonisolated enum YouTubeAddress {
         return nil
     }
 
+    /// Whether a subscription's address is the feed YouTube publishes for a channel or playlist.
+    static func isFeed(_ feedURL: String) -> Bool {
+        guard let url = URL(string: feedURL), let host = url.host()?.lowercased() else { return false }
+        return hosts.contains(host) && url.path == "/feeds/videos.xml"
+    }
+
     /// Whether an article link plays a video, so the reader can label its button accordingly.
     static func isVideo(_ url: URL) -> Bool {
         guard isYouTube(url) else { return false }
@@ -52,6 +58,29 @@ nonisolated enum YouTubeAddress {
         !value.isEmpty && value.count <= 64 && value.unicodeScalars.allSatisfy {
             $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-")
         }
+    }
+}
+
+/// Recognises podcasts by the audio or video attachments their episodes carry.
+nonisolated enum PodcastFeeds {
+    private static let mediaExtensions: Set<String> = [
+        "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "mp4", "m4v", "mov"
+    ]
+
+    /// Whether an entry's attachment is an episode: audio or video, by its type or its name.
+    static func isEpisode(url: String, type: String?) -> Bool {
+        let kind = type?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        if kind.hasPrefix("audio/") || kind.hasPrefix("video/") { return true }
+        if !kind.isEmpty, kind != "application/octet-stream" { return false }
+        let address = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let path = address.prefix { $0 != "?" && $0 != "#" }
+        guard let dot = path.lastIndex(of: ".") else { return false }
+        return mediaExtensions.contains(path[path.index(after: dot)...].lowercased())
+    }
+
+    /// A feed is a podcast when at least half of its entries are episodes.
+    static func isPodcast(episodeCount: Int, entryCount: Int) -> Bool {
+        episodeCount > 0 && episodeCount * 2 >= entryCount
     }
 }
 

@@ -59,12 +59,12 @@ class ReaderMenus:
         self.search = _action(articles, "Search articles", key.Find)
 
         help_menu = window.menuBar().addMenu("&Help")
-        add_feedback_action(help_menu, window, "Plain RSS", "plain-rss")
+        add_feedback_action(help_menu, window, "PlainRSS", "plain-rss")
         self.privacy = _action(help_menu, "Privacy")
-        _action(help_menu, "About Plain RSS").triggered.connect(
+        _action(help_menu, "About PlainRSS").triggered.connect(
             lambda: QMessageBox.about(
                 window,
-                "About Plain RSS",
-                "Plain RSS\nA desktop RSS and Atom reader.",
+                "About PlainRSS",
+                "PlainRSS\nA desktop RSS and Atom reader.",
             )
         )

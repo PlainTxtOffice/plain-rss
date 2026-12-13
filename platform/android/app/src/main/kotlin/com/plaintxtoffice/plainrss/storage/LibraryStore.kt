@@ -132,6 +132,7 @@ object LibraryJsonCodec {
           feed.folderId?.let { put("folderId", it) }
           put("retentionEnabled", feed.retentionEnabled)
           if (feed.hasCustomTitle) put("customTitle", true)
+          feed.isPodcast?.let { put("podcast", it) }
         },
       )
     }
@@ -195,6 +196,11 @@ object LibraryJsonCodec {
           folderId = item.optStringOrNull("folderId"),
           retentionEnabled = item.optBoolean("retentionEnabled", true),
           hasCustomTitle = item.optBoolean("customTitle", false),
+          isPodcast = if (item.has("podcast") && !item.isNull("podcast")) {
+            item.getBoolean("podcast")
+          } else {
+            null
+          },
         ),
       )
     }

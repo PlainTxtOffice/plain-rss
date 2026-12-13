@@ -1,6 +1,6 @@
 # Installer Build
 
-`build-installer.ps1` packages the Plain RSS standalone build as a Windows
+`build-installer.ps1` packages the PlainRSS standalone build as a Windows
 installer with Advanced Installer Professional. It needs PowerShell 7.3 or
 newer.
 
@@ -49,9 +49,10 @@ under `[project]`, and `title` and `company-name` under
 
 ## What the installer does
 
-- Installs for all users under `Program Files\plain-text-office-llc\plain-rss`,
-  so it asks for administrator approval. Plain RSS itself runs without it.
-- Adds one Start menu shortcut, in a `plain-rss` folder, named Plain RSS.
+- Installs for all users under `Program Files\Plain Text Office\PlainRSS`,
+  so it asks for administrator approval. PlainRSS itself runs without it.
+- Adds one Start menu shortcut, named PlainRSS, directly in the Start menu
+  with no folder.
 - Adds no desktop shortcut, file association, startup entry or PATH change.
 - Removes an older installed version before installing a newer one.
 - Leaves your library alone. Feeds, articles and settings are kept under
@@ -70,11 +71,26 @@ project. Review the project's diff after a build before committing it.
 
 ## Signing
 
-The installer is unsigned until signing is turned on in the installer project,
-on Advanced Installer's Digital Signature page. Once it is on, every installer
-build is signed, and each one uses several metered cloud signings. The script
-prints the setup file's signature status at the end and warns when it is
-unsigned. An unsigned installer is for testing only.
+The executable inside is signed by the Nuitka build with Microsoft Artifact
+Signing. The setup file itself is signed with the same service, by this
+script, when it is given `-Sign`, and only when the owner says the build is
+for distribution:
+
+```powershell
+.\scripts\advanced_installer\build-installer.ps1 -Sign
+```
+
+The installer project holds no signing settings, so Advanced Installer builds
+the setup file unsigned. With `-Sign` the script first checks the signing
+tools and the Azure sign-in, builds, signs the finished setup file, and stops
+unless the signature is valid, timestamped and from Plain Text Office LLC.
+This signs the outer setup file only. The machine setup is in
+[Code Signing Setup](../../dev-docs/build_instructions/code_signing/SETUP.md).
+
+The script refuses to build when the project has signing of its own switched
+on, and says how to switch it off. It prints the setup file's signature
+status at the end and warns when it is unsigned. An unsigned installer is for
+testing only.
 
 ## Not checked by the script
 

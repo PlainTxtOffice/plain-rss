@@ -87,12 +87,18 @@ object OpmlParser {
     if (!handler.sawOpmlRoot) {
       throw OpmlException()
     }
-    return handler.feeds
+    // Pocket Casts and some other apps put every subscription in one outline named "feeds".
+    // That container is not a folder the user made, so its feeds are imported without one.
+    val container = handler.feedsContainer?.takeIf { handler.topLevelOutlines == 1 }
+      ?: return handler.feeds
+    return handler.feeds.map { if (it.folder == container) it.copy(folder = null) else it }
   }
 
   private class OpmlSaxHandler : DefaultHandler() {
     val feeds = mutableListOf<OpmlFeed>()
     var sawOpmlRoot = false
+    var topLevelOutlines = 0
+    var feedsContainer: String? = null
     private val folderStack = ArrayDeque<String?>()
 
     override fun startElement(
@@ -111,6 +117,13 @@ object OpmlParser {
           val title = titleAttr ?: textAttr
           val enclosing = if (folderStack.isEmpty()) null else folderStack.last()
           val xmlUrl = attributes.valueIgnoreCase("xmlurl")?.trim()?.takeIf { it.isNotEmpty() }
+
+          if (folderStack.isEmpty()) {
+            topLevelOutlines += 1
+            if (xmlUrl == null && title.equals("feeds", ignoreCase = true)) {
+              feedsContainer = title
+            }
+          }
 
           if (xmlUrl == null) {
             folderStack.addLast(title ?: enclosing)

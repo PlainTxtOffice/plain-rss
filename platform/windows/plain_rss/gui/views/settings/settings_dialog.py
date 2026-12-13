@@ -77,6 +77,13 @@ class SettingsDialog(QDialog):
         self.feeds.addItems(FEED_ORDERS)
         self.feeds.setCurrentText(settings.feed_order)
         layout.addRow("Feed sorting", self.feeds)
+        self.empty_folders = QCheckBox("Show empty folders")
+        self.empty_folders.setToolTip(
+            "List Unfiled, Podcasts, YouTube and your own folders even when "
+            "they hold no feeds."
+        )
+        self.empty_folders.setChecked(settings.show_empty_folders)
+        layout.addRow(self.empty_folders)
         self.limit = QComboBox()
         self.limit.addItems([str(limit) for limit in RETENTION_LIMITS])
         self.limit.setCurrentText(str(settings.retention))
@@ -129,5 +136,6 @@ class SettingsDialog(QDialog):
             retention=int(self.limit.currentText()),
             refresh_on_open=self.auto_refresh.isChecked(),
             unread_first=order == "Unread first",
+            show_empty_folders=self.empty_folders.isChecked(),
             article_list=layout,
         )

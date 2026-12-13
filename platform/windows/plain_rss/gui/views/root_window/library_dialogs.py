@@ -16,6 +16,11 @@ from plain_rss.domains.feeds.opml import (
     read_opml,
     write_opml,
 )
+from plain_rss.domains.library.sections import (
+    export_name,
+    no_folder_name,
+    section,
+)
 
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QWidget
@@ -58,18 +63,24 @@ class LibraryDialogs:
 
     def move(self, feed: Feed) -> None:
         """Move a subscription into a chosen folder."""
-        choices = ["Unfiled", *self.library.folders()]
+        folders = self.library.folders()
+        # Podcasts or YouTube takes the place of Unfiled for such a feed.
+        outside = no_folder_name(feed, folders)
+        choices = [*([outside] if outside else []), *folders]
+        if not choices:
+            return
+        current = section(feed, folders).removeprefix("folder:")
         target, ok = QInputDialog.getItem(
             self.parent,
             "Move feed",
             "Folder",
             choices,
-            choices.index(feed.folder or "Unfiled"),
+            choices.index(current) if current in choices else 0,
             editable=False,
         )
         if ok:
             self.library.move_feed(
-                feed.url, target if target != "Unfiled" else ""
+                feed.url, target if target in folders else ""
             )
 
     def rename(self, feed: Feed) -> None:
@@ -105,13 +116,14 @@ class LibraryDialogs:
         path, _filter = QFileDialog.getSaveFileName(
             self.parent,
             "Export subscriptions",
-            "Plain RSS Subscriptions.opml",
+            "PlainRSS Subscriptions.opml",
             "OPML (*.opml)",
         )
         if path:
+            folders = self.library.folders()
             payload = write_opml(
                 [
-                    Outline(f.title, f.url, f.folder)
+                    Outline(f.title, f.url, export_name(f, folders))
                     for f in self.library.feeds()
                 ]
             )

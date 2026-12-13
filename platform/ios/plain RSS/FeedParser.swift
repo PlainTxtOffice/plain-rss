@@ -5,6 +5,8 @@ import Foundation
 nonisolated struct ParsedFeed {
     var title: String
     var articles: [ParsedArticle]
+    /// True when most entries carry an audio or video attachment, as podcast episodes do.
+    var isPodcast = false
 }
 
 nonisolated struct ParsedArticle {
@@ -32,6 +34,8 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
     private var mediaDescription: String?
     private var mediaThumbnail: String?
     private var enclosure: (url: String, type: String?)?
+    /// How many entries carry an audio or video attachment.
+    private var episodeCount = 0
     /// Depth inside an entry's `source`, `author` or `contributor`, whose fields describe something other than the entry.
     private var itemNestedDepth = 0
     /// Markup collected from an Atom `type="xhtml"` element, whose content is child elements rather than text.
@@ -60,7 +64,8 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
 
         return ParsedFeed(
             title: delegate.feedTitle,
-            articles: delegate.articles
+            articles: delegate.articles,
+            isPodcast: PodcastFeeds.isPodcast(episodeCount: delegate.episodeCount, entryCount: delegate.articles.count)
         )
     }
 
@@ -223,6 +228,9 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
                         item.summary = mediaDescription.collapsingWhitespace
                     }
                 }
+                if let enclosure, PodcastFeeds.isEpisode(url: enclosure.url, type: enclosure.type) {
+                    episodeCount += 1
+                }
                 if let enclosure, let link = MediaEntryContent.enclosureHTML(url: enclosure.url, type: enclosure.type) {
                     // First, so a long description never hides the way to play the episode.
                     item.contentHTML = link + (item.contentHTML ?? "")
@@ -254,8 +262,9 @@ nonisolated final class RSSFeedParser: NSObject, XMLParserDelegate {
         case "guid", "id":
             currentItem?.guid = text
         case "description", "summary", "content", "content:encoded":
-            if currentItem?.summary.isEmpty == true {
-                currentItem?.summary = text.strippingHTML.htmlDecoded.collapsingWhitespace
+            let plain = text.strippingHTML.htmlDecoded.collapsingWhitespace
+            if let summary = currentItem?.summary, plain.separatesWordsBetter(than: summary) {
+                currentItem?.summary = plain
             }
             // Full content beats a teaser, whichever order the feed lists them in.
             if element == "content" || element == "content:encoded" || currentItem?.contentHTML == nil {
@@ -388,6 +397,15 @@ nonisolated extension String {
 
     var collapsingWhitespace: String {
         split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Whether this text should replace `other` as an article's summary: `other` is empty, or it is the
+    /// same text with words run together. Some feeds strip the markup from their description without
+    /// leaving spaces ("View downloadsView release notes") and keep the separate elements in the content.
+    func separatesWordsBetter(than other: String) -> Bool {
+        if other.isEmpty { return true }
+        guard count > other.count else { return false }
+        return filter { !$0.isWhitespace } == other.filter { !$0.isWhitespace }
     }
 
     var htmlDecoded: String {

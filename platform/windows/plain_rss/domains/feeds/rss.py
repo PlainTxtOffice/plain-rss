@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 
 MAX_FEED_BYTES = 10_000_000
 FETCH_TIMEOUT_SECONDS = 15
-USER_AGENT = "Plain RSS/1.0"
+USER_AGENT = "PlainRSS/1.0"
 
 
 class FeedFetchError(Exception):

@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-Build Plain RSS as a standalone Windows folder with Nuitka.
+Build PlainRSS as a standalone Windows folder with Nuitka.
 
 .DESCRIPTION
 Runs Nuitka from the Windows project root and writes
-build/standalone/main.dist/Plain RSS.exe with its supporting files.
+build/standalone/main.dist/PlainRSS.exe with its supporting files.
 The compiled app keeps its data and logs under %LOCALAPPDATA%, in the folder
 named by [tool.plain-rss].app-data-dir in pyproject.toml.
 
@@ -13,8 +13,8 @@ Windows project's .venv, for example:
     .\scripts\nuitka\standalone.ps1 -PythonExecutable C:\Python313\python.exe
 
 .PARAMETER Sign
-Sign the executable with the company's cloud certificate, for a distribution
-build. Without it the build is unsigned: each signed file is a metered signing.
+Sign the executable with Microsoft Artifact Signing, for a distribution
+build. Without it the build is unsigned.
 
 .PARAMETER ResetRuntimeDefaults
 Rename the per-user data folder to a timestamped backup before building so the
@@ -24,13 +24,13 @@ smoke test starts with no saved subscriptions or settings.
 param(
     [string]$PythonExecutable = ".venv/Scripts/python.exe",
     [string]$OutputDirectory = "build/standalone",
-    [string]$OutputFilename = "Plain RSS.exe",
+    [string]$OutputFilename = "PlainRSS.exe",
     [switch]$ResetRuntimeDefaults,
     [switch]$Sign
 )
 
 $ErrorActionPreference = "Stop"
-$projectTitle = "Plain RSS"
+$projectTitle = "PlainRSS"
 Write-Host "Building $projectTitle (standalone)"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
@@ -46,9 +46,9 @@ if (-not (Test-Path $pythonPath)) {
 Push-Location $repoRoot
 try {
     Import-Module (Join-Path $PSScriptRoot 'ReleaseSigning.psm1') -ErrorAction Stop
-    $thumbprint = Get-ReleaseSigningThumbprint -PythonExecutable $pythonPath -Sign:$Sign
+    $signingArguments = Get-ReleaseSigningArguments -PythonExecutable $pythonPath -Sign:$Sign
     $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
-    if ($thumbprint -and ([IO.Path]::GetFileName($OutputFilename) -ne $OutputFilename -or
+    if ($signingArguments -and ([IO.Path]::GetFileName($OutputFilename) -ne $OutputFilename -or
         [IO.Path]::GetExtension($OutputFilename) -ne '.exe')) {
         throw 'OutputFilename must be an .exe filename without directories for a signed build.'
     }
@@ -111,18 +111,47 @@ print(json.dumps(dict(version=project["version"], description=project["descripti
         "--output-dir=$OutputDirectory",
         "--assume-yes-for-downloads"
     )
-    if ($thumbprint) {
-        $nuitkaArguments += '--enable-plugin=signtool', "--windows-certificate-sha1=$thumbprint"
+    # Nuitka Commercial protects the program's constants. It lists data-hiding
+    # up to 4.3. From 4.4.2 that plug-in is gone and its options belong to
+    # protection. Free Nuitka, as on GitHub, builds without these flags.
+    $plugins = & $pythonPath -m nuitka --plugin-list 2>&1
+    if ($LASTEXITCODE -ne 0) { throw 'Could not query Nuitka plugins in the selected interpreter.' }
+    $pluginText = $plugins -join "`n"
+    $protectionPlugin = $null
+    foreach ($name in 'data-hiding', 'protection') {
+        if (-not $protectionPlugin -and $pluginText -match ('(?m)^\s*{0}(?:\s|$)' -f $name)) {
+            $protectionPlugin = $name
+        }
     }
+    $salt = $null
+    if ($protectionPlugin) {
+        $nuitkaArguments += "--enable-plugin=$protectionPlugin", '--enable-plugin=anti-debugger'
+        # The protection plug-in also encrypts tracebacks unless told not to.
+        if ($protectionPlugin -eq 'protection') { $nuitkaArguments += '--no-encrypt-tracebacks' }
+        $salt = $env:NUITKA_DATA_HIDING_SALT
+        if (-not $salt) { $salt = [Environment]::GetEnvironmentVariable('NUITKA_DATA_HIDING_SALT', 'User') }
+        if ($salt) {
+            if ($salt -notmatch '^[0-9A-Za-z]{16,}$') { throw 'NUITKA_DATA_HIDING_SALT must be at least 16 letters and digits.' }
+            $nuitkaArguments += "--data-hiding-salt-value=$salt"
+        }
+        elseif ($signingArguments) { throw '-Sign needs NUITKA_DATA_HIDING_SALT, your own salt for constant protection. See scripts/nuitka/README.md.' }
+        else { Write-Warning "NUITKA_DATA_HIDING_SALT is not set: constants are protected with Nuitka's default salt." }
+    }
+    else { Write-Warning 'Constants are not encrypted: Nuitka Commercial was not detected.' }
+    if ($signingArguments) { $nuitkaArguments += $signingArguments }
     $nuitkaArguments += 'plain_rss/main.py'
 
     Write-Host "Output directory: $outputPath"
-    & $pythonPath @nuitkaArguments
+    if ($salt) {
+        # Nuitka prints its options, so keep the salt out of the build output.
+        & $pythonPath @nuitkaArguments 2>&1 | ForEach-Object { "$_".Replace($salt, '***') }
+    }
+    else { & $pythonPath @nuitkaArguments }
     if ($LASTEXITCODE -ne 0) {
         throw "Nuitka failed with exit code $LASTEXITCODE."
     }
-    if ($thumbprint) {
-        Assert-ReleaseSignature -Path (Join-Path (Join-Path $outputPath 'main.dist') $OutputFilename) -Thumbprint $thumbprint
+    if ($signingArguments) {
+        Assert-ReleaseSignature -Path (Join-Path (Join-Path $outputPath 'main.dist') $OutputFilename)
     }
 }
 finally {

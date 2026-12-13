@@ -66,7 +66,10 @@ nonisolated enum FeedTransport {
 /// The folders whose feeds are hidden in the feed list, kept as one string so it fits a preference.
 struct CollapsedFolders: Equatable {
     /// The key for the group of feeds in no folder. Folder IDs are UUIDs, so it cannot match one.
-    static let unfiled = "unfiled"
+    nonisolated static let unfiled = "unfiled"
+    /// The keys for the built-in Podcasts and YouTube groups.
+    nonisolated static let podcasts = "podcasts"
+    nonisolated static let youTube = "youtube"
     private(set) var ids: Set<String>
 
     init(stored: String) {
@@ -136,8 +139,11 @@ enum ReaderLibrary {
     }
     static func folderName(_ input: String, excluding id: String? = nil, folders: [FeedFolder]) -> String? {
         let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        func matches(_ other: String) -> Bool { other.caseInsensitiveCompare(name) == .orderedSame }
+        // An existing folder may already carry a built-in group's name; saving it unchanged is allowed.
+        let keepsOwnName = folders.contains { $0.id == id && matches($0.name) }
         guard !name.isEmpty, name.count <= 80,
-              name.caseInsensitiveCompare("Unfiled") != .orderedSame,
+              keepsOwnName || !FeedSections.reservedNames.contains(where: matches),
               !folders.contains(where: { $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return nil }
         return name
     }
@@ -153,6 +159,7 @@ struct ReaderSettingsView: View {
     @AppStorage("dateDisplay") private var dateDisplay = DateDisplay.automatic.rawValue
     @AppStorage("refreshOnOpen") private var refreshOnOpen = true
     @AppStorage("quietFeedDays") private var quietFeedDays = QuietFeedWarning.defaultDays
+    @AppStorage("showEmptyFolders") private var showEmptyFolders = true
     @State private var confirmRetention = false
     @State private var error: String?
     var body: some View {
@@ -175,6 +182,12 @@ struct ReaderSettingsView: View {
                 } header: { Text("Refreshing") } footer: {
                     Text("Checks your feeds when you open the app, at most every 15 minutes. A feed with no new articles for the time you choose shows a warning in the feed list.")
                 }
+                Section {
+                    Toggle("Show empty folders", isOn: $showEmptyFolders)
+                        .accessibilityIdentifier("showEmptyFoldersToggle")
+                } header: { Text("Feed list") } footer: {
+                    Text("Lists Unfiled, Podcasts, YouTube and your own folders even when they hold no feeds.")
+                }
                 Section("Display") {
                     Picker("Article sorting", selection: $articleOrder) {
                         ForEach(ArticleOrder.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
@@ -187,7 +200,7 @@ struct ReaderSettingsView: View {
                     }
                 }
                 Section {
-                    Link("How Plain RSS handles your data", destination: AppLinks.privacy)
+                    Link("How PlainRSS handles your data", destination: AppLinks.privacy)
                 } header: { Text("Storage") } footer: {
                     Text("Your feeds and articles stay on this device and can be read offline. Images are never saved.")
                 }
@@ -246,7 +259,7 @@ struct FolderManagerView: View {
                         }.buttonStyle(.borderless)
                     }
                 } header: { Text("Folders") } footer: {
-                    Text("Removing a folder moves its feeds to Unfiled. To move a feed, touch and hold it in the feed list.")
+                    Text("Removing a folder moves its feeds to Unfiled, Podcasts or YouTube. To move a feed, touch and hold it in the feed list.")
                 }
             }
             .navigationTitle("Folders")
@@ -255,7 +268,7 @@ struct FolderManagerView: View {
     }
     private func save() {
         guard let valid = ReaderLibrary.folderName(name, excluding: editing?.id, folders: folders) else {
-            error = "Use a unique name of 1–80 characters, other than Unfiled."; return
+            error = "Use a unique name of 1–80 characters, other than Unfiled, Podcasts or YouTube."; return
         }
         if let editing { editing.name = valid } else { context.insert(FeedFolder(name: valid)) }
         if persist() { editing = nil; name = ""; error = nil }

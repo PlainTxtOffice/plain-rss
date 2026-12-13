@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS feed(
     custom INTEGER NOT NULL DEFAULT 0,
     folder TEXT REFERENCES folder(name) ON UPDATE CASCADE ON DELETE SET NULL,
     retention INTEGER NOT NULL DEFAULT 1, updated TEXT NOT NULL DEFAULT '',
-    etag TEXT NOT NULL DEFAULT '', modified TEXT NOT NULL DEFAULT ''
+    etag TEXT NOT NULL DEFAULT '', modified TEXT NOT NULL DEFAULT '',
+    podcast INTEGER
 );
 CREATE TABLE IF NOT EXISTS article(
     feed_url TEXT NOT NULL REFERENCES feed(url) ON DELETE CASCADE,
@@ -30,7 +31,7 @@ CREATE TABLE IF NOT EXISTS article(
     seen REAL NOT NULL DEFAULT 0, PRIMARY KEY(feed_url, guid)
 );
 """
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def _initialize(
@@ -40,7 +41,7 @@ def _initialize(
     db.execute("BEGIN IMMEDIATE")
     version = db.execute("PRAGMA user_version").fetchone()[0]
     if version not in range(SCHEMA_VERSION + 1):
-        msg = "This library needs a newer version of Plain RSS."
+        msg = "This library needs a newer version of PlainRSS."
         raise ValueError(msg)
     if version == 0:
         for statement in _SCHEMA.strip().split(";"):
@@ -55,12 +56,16 @@ def _initialize(
                     for s in legacy.load(strict=True)
                 ],
             )
-    elif version == 1:
+    if version == 1:
         # Version 2 records when each article was first seen, which ranks
         # undated articles for retention. Existing articles all start equal.
         db.execute(
             "ALTER TABLE article ADD COLUMN seen REAL NOT NULL DEFAULT 0"
         )
+    if version in {1, 2}:
+        # Version 3 records whether a feed is a podcast. NULL means not yet
+        # checked; the next download decides.
+        db.execute("ALTER TABLE feed ADD COLUMN podcast INTEGER")
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     db.commit()
 

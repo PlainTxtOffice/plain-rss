@@ -43,6 +43,12 @@ object YouTubeAddress {
     return null
   }
 
+  /** Whether a subscription's address is the feed YouTube publishes for a channel or playlist. */
+  fun isFeed(feedUrl: String): Boolean {
+    val uri = parse(feedUrl) ?: return false
+    return uri.host?.lowercase(Locale.ROOT) in hosts && uri.path == "/feeds/videos.xml"
+  }
+
   /** Whether an article link plays a video, so the reader can label its button accordingly. */
   fun isVideo(url: String): Boolean {
     val uri = parse(url) ?: return false
@@ -137,6 +143,25 @@ object MediaEntryContent {
       "<a href=\"$address\">$address</a>$trailing"
     }
   }
+}
+
+/** Recognises podcasts by the audio or video attachments their episodes carry. */
+object PodcastFeeds {
+  private val mediaExtensions =
+    setOf("mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "mp4", "m4v", "mov")
+
+  /** Whether an entry's attachment is an episode: audio or video, by its type or its name. */
+  fun isEpisode(url: String, type: String?): Boolean {
+    val kind = type?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    if (kind.startsWith("audio/") || kind.startsWith("video/")) return true
+    if (kind.isNotEmpty() && kind != "application/octet-stream") return false
+    val path = url.trim().substringBefore('?').substringBefore('#')
+    return path.substringAfterLast('.', "").lowercase(Locale.ROOT) in mediaExtensions
+  }
+
+  /** A feed is a podcast when at least half of its entries are episodes. */
+  fun isPodcast(episodeCount: Int, entryCount: Int): Boolean =
+    episodeCount > 0 && episodeCount * 2 >= entryCount
 }
 
 /** The link text for each kind of attachment. */

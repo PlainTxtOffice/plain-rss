@@ -146,6 +146,7 @@ def test_library_from_before_the_first_seen_stamp_is_upgraded(tmp_path: Path) ->
     library = Library(open_library(path))
     library.merge(URL, parse_feed(_undated("a", "b"), URL), 5, adding=True)
     library.db.execute("ALTER TABLE article DROP COLUMN seen")
+    library.db.execute("ALTER TABLE feed DROP COLUMN podcast")
     library.db.execute("PRAGMA user_version = 1")
     library.db.commit()
     library.db.close()

@@ -131,3 +131,15 @@ def test_failed_rename_keeps_the_legacy_folder(
         is False
     )
     assert legacy.is_dir()
+
+
+def test_exe_dir_is_the_executables_own_folder(tmp_path: Path) -> None:
+    """The exe folder is the one holding the executable, not its parent.
+
+    - The portable zip keeps its data inside the unzipped folder, beside the
+      executable, not in the folder above it.
+    """
+    app_folder = tmp_path / "app-1.0.0-portable"
+    app_folder.mkdir()
+
+    assert path_handler.resolve_exe_dir(str(app_folder / "App.exe")) == app_folder.resolve()

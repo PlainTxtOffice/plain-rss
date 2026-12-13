@@ -28,6 +28,14 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
 )
 
+from plain_rss.domains.library.sections import (
+    BUILT_IN,
+    PODCASTS,
+    UNFILED,
+    YOUTUBE,
+    section,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -40,6 +48,13 @@ KIND = Qt.ItemDataRole.UserRole + 3
 DEPTH = Qt.ItemDataRole.UserRole + 4
 # "open" or "closed" on a folder row; empty on every other row.
 STATE = Qt.ItemDataRole.UserRole + 5
+# The mark drawn before a folder row's label: "folder" for the user's own
+# folders, or the built-in group's own outline icon.
+ICON = Qt.ItemDataRole.UserRole + 6
+
+# Built-in groups get outline icons, so they read as part of the app rather
+# than folders the user made.
+GROUP_ICONS = {UNFILED: "inbox", PODCASTS: "podcast", YOUTUBE: "video"}
 
 INDENT = 16
 MARK_WIDTH = 20
@@ -52,6 +67,55 @@ ACCENT = QColor("#f39a55")
 
 type Row = tuple[str, str, str, int, int, str]
 type Index = QModelIndex | QPersistentModelIndex
+
+
+def folder_icon(key: str) -> str:
+    """Return the icon name for a folder row's scope key."""
+    return GROUP_ICONS.get(key, "folder")
+
+
+def _draw_group_icon(
+    painter: QPainter, name: str, left: int, middle: int
+) -> None:
+    """Draw a built-in group's outline icon in a 14 by 12 box.
+
+    - The painter's pen and brush color are set by the caller.
+    """
+    pen = painter.pen()
+    color = pen.color()
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    if name == "inbox":
+        painter.drawRoundedRect(left, middle - 5, 14, 10, 2, 2)
+        painter.drawPolyline(
+            [
+                QPointF(left + across, middle + down)
+                for across, down in (
+                    (0, 1),
+                    (4, 1),
+                    (5, 3),
+                    (9, 3),
+                    (10, 1),
+                    (14, 1),
+                )
+            ]
+        )
+    elif name == "podcast":
+        painter.drawRoundedRect(left + 4, middle - 6, 6, 8, 3, 3)
+        painter.drawArc(left + 1, middle - 6, 12, 10, 180 * 16, 180 * 16)
+        painter.drawLine(
+            QPointF(left + 7, middle + 4), QPointF(left + 7, middle + 6)
+        )
+    elif name == "video":
+        painter.drawRoundedRect(left, middle - 5, 14, 10, 3, 3)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        painter.drawPolygon(
+            [
+                QPointF(left + 5.5, middle - 2.5),
+                QPointF(left + 5.5, middle + 2.5),
+                QPointF(left + 9.5, middle),
+            ]
+        )
 
 
 def _lead(kind: str) -> int:
@@ -115,11 +179,18 @@ class _RowDelegate(QStyledItemDelegate):
             painter.drawPolyline(
                 [QPointF(left + x, middle + y) for x, y in points]
             )
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(ACCENT if selected else MUTED)
             icon = left + ARROW_WIDTH
-            painter.drawRoundedRect(icon, middle - 6, 6, 3, 1, 1)
-            painter.drawRoundedRect(icon, middle - 4, 14, 10, 2, 2)
+            color = ACCENT if selected else MUTED
+            name = index.data(ICON) or "folder"
+            if name == "folder":
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(color)
+                painter.drawRoundedRect(icon, middle - 6, 6, 3, 1, 1)
+                painter.drawRoundedRect(icon, middle - 4, 14, 10, 2, 2)
+            else:
+                pen.setColor(color)
+                painter.setPen(pen)
+                _draw_group_icon(painter, name, icon, middle)
         elif kind == "feed":
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(ACCENT if count else QColor("#6f6d6a"))
@@ -153,6 +224,11 @@ class SubscriptionListPane(QListWidget):
         self._collapsed: set[str] = set()
         self._feeds: list[Feed] = []
         self._folders: list[str] = []
+        self._show_empty = True
+
+    def set_show_empty(self, show: bool) -> None:  # noqa: FBT001
+        """Choose whether folders and groups without feeds are listed."""
+        self._show_empty = show
 
     def set_collapsed(self, keys: Iterable[str]) -> None:
         """Restore which folders were collapsed, before the first render."""
@@ -160,20 +236,26 @@ class SubscriptionListPane(QListWidget):
 
     def collapsed(self) -> tuple[str, ...]:
         """Return the scope keys of the collapsed folders that still exist."""
-        valid = {f"folder:{name}" for name in self._folders} | {"unfiled"}
+        valid = {f"folder:{name}" for name in self._folders} | set(BUILT_IN)
         return tuple(sorted(self._collapsed & valid))
 
     def _groups(self) -> list[tuple[str, str, list[Feed]]]:
-        """Return each folder's scope key, label and subscriptions."""
-        named = {name.casefold(): name for name in self._folders}
-        filed: dict[str, list[Feed]] = {name: [] for name in self._folders}
-        unfiled: list[Feed] = []
+        """Return each listed folder's scope key, label and subscriptions.
+
+        - Unfiled, Podcasts and YouTube come first, as on iOS and
+          Android, then the user's folders.
+        - A folder or group without feeds is left out when the Show empty
+          folders setting is off.
+        """
+        labels = BUILT_IN | {f"folder:{name}": name for name in self._folders}
+        members: dict[str, list[Feed]] = {key: [] for key in labels}
         for feed in self._feeds:
-            name = named.get((feed.folder or "").casefold())
-            (filed[name] if name else unfiled).append(feed)
-        groups = [(f"folder:{name}", name, filed[name]) for name in filed]
-        groups.append(("unfiled", "Unfiled", unfiled))
-        return groups
+            members[section(feed, self._folders)].append(feed)
+        return [
+            (key, label, members[key])
+            for key, label in labels.items()
+            if self._show_empty or members[key]
+        ]
 
     def _rows(self) -> list[Row]:
         """List every row as kind, key, label, unread count, depth and state.
@@ -181,8 +263,9 @@ class SubscriptionListPane(QListWidget):
         - Each folder is followed by its subscriptions, so a subscription is
           always shown where it is filed. A collapsed folder hides them and
           keeps its unread total.
-        - Without folders there is nothing to file under, so subscriptions
-          are listed on their own.
+        - When empty folders are hidden and every subscription is Unfiled,
+          there is nothing to file under, so subscriptions are listed on
+          their own.
         """
         feeds = self._feeds
         rows: list[Row] = [
@@ -191,14 +274,15 @@ class SubscriptionListPane(QListWidget):
             ("scope", "unread", "Unread", sum(f.unread for f in feeds), 0, ""),
             ("scope", "starred", "Starred", 0, 0, ""),
         ]
-        if not self._folders:
+        groups = self._groups()
+        if not self._folders and all(key == UNFILED for key, *_ in groups):
             rows.append(("section", "", "Subscriptions", 0, 0, ""))
             rows.extend(
                 ("feed", f.url, f.title, f.unread, 0, "") for f in feeds
             )
             return rows
         rows.append(("section", "", "Folders", 0, 0, ""))
-        for key, label, members in self._groups():
+        for key, label, members in groups:
             unread = sum(f.unread for f in members)
             closed = key in self._collapsed
             state = "closed" if closed else "open"
@@ -211,9 +295,10 @@ class SubscriptionListPane(QListWidget):
 
     def _folder_of(self, scope: str) -> str:
         """Return the key of the folder a subscription is listed under."""
-        if not self._folders:
+        groups = self._groups()
+        if not self._folders and all(key == UNFILED for key, *_ in groups):
             return ""
-        for key, _, members in self._groups():
+        for key, _, members in groups:
             if any(feed.url == scope for feed in members):
                 return key
         return ""
@@ -283,6 +368,7 @@ class SubscriptionListPane(QListWidget):
             (KIND, kind),
             (DEPTH, depth),
             (STATE, state),
+            (ICON, folder_icon(key) if kind == "folder" else ""),
         ):
             if item.data(role) != value:
                 item.setData(role, value)

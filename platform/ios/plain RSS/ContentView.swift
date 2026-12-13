@@ -9,6 +9,8 @@ enum FeedFilter: Hashable {
     case feed(String)
     case folder(String)
     case unfiled
+    case podcasts
+    case youTube
 }
 
 struct ContentView: View {
@@ -25,6 +27,7 @@ struct ContentView: View {
     @AppStorage("feedOrder") private var feedOrder = FeedOrder.title.rawValue
     @AppStorage("collapsedFolders") private var collapsedFolders = ""
     @AppStorage("quietFeedDays") private var quietFeedDays = QuietFeedWarning.defaultDays
+    @AppStorage("showEmptyFolders") private var showEmptyFolders = true
     private var collapsed: CollapsedFolders { CollapsedFolders(stored: collapsedFolders) }
     @State private var showingSettings = false
     @State private var showingFolders = false
@@ -43,7 +46,6 @@ struct ContentView: View {
         let counts = unreadCounts
         return ReaderLibrary.feeds(feeds, order: FeedOrder(rawValue: feedOrder) ?? .title) { counts[$0.persistentModelID] ?? 0 }
     }
-    private func isUnfiled(_ feed: Feed) -> Bool { !folders.contains { $0.id == feed.folderID } }
     // Nil on iPhone so launch shows the feed list; a selection would push straight to articles.
     @State private var feedFilter: FeedFilter?
     @State private var selectedArticle: Article?
@@ -65,10 +67,9 @@ struct ContentView: View {
             articles = unreadArticles
         case .starred:
             articles = feeds.flatMap(\.articles).filter(\.isStarred)
-        case .folder(let id):
-            articles = feeds.filter { $0.folderID == id }.flatMap(\.articles)
-        case .unfiled:
-            articles = feeds.filter(isUnfiled).flatMap(\.articles)
+        case .folder, .unfiled, .podcasts, .youTube:
+            let group = feedFilter?.section
+            articles = feeds.filter { section(of: $0) == group }.flatMap(\.articles)
         case .feed(let url):
             articles = feeds.first { $0.url == url }?.articles ?? []
         }
@@ -85,10 +86,14 @@ struct ContentView: View {
         case .unread: return "Unread"
         case .starred: return "Starred"
         case .folder(let id): return folders.first { $0.id == id }?.name ?? "Folder"
-        case .unfiled: return "Unfiled"
+        case .unfiled, .podcasts, .youTube: return feedFilter?.section?.builtInName ?? "Folder"
         case .feed(let url): return feeds.first { $0.url == url }?.title ?? "Articles"
         }
     }
+
+    /// On iPhone each screen fills the display, so each one gets the TestFlight feedback button.
+    /// The iPad split view always shows the reader column, which carries the only button there.
+    private var showsFeedbackOnLists: Bool { horizontalSizeClass == .compact }
 
     private var showsFeedTitleInRows: Bool {
         if case .feed = feedFilter { return false }
@@ -114,18 +119,17 @@ struct ContentView: View {
                     Label("Starred", systemImage: "star.fill")
                         .tag(FeedFilter.starred)
 
-                    let unfiled = sortedFeeds.filter(isUnfiled)
-                    folderRow("Unfiled", systemImage: "tray", id: CollapsedFolders.unfiled, feeds: unfiled)
-                        .tag(FeedFilter.unfiled)
-                    if !collapsed.contains(CollapsedFolders.unfiled) {
-                        ForEach(unfiled) { feed in feedRow(feed) }
-                    }
+                    builtInGroup(.unfiled)
+                    builtInGroup(.podcasts)
+                    builtInGroup(.youTube)
                     ForEach(folders) { folder in
-                        let members = sortedFeeds.filter { $0.folderID == folder.id }
-                        folderRow(folder.name, systemImage: "folder", id: folder.id, feeds: members)
-                            .tag(FeedFilter.folder(folder.id))
-                        if !collapsed.contains(folder.id) {
-                            ForEach(members) { feed in feedRow(feed).padding(.leading, 16) }
+                        let members = sortedFeeds.filter { section(of: $0) == .folder(folder.id) }
+                        if showEmptyFolders || !members.isEmpty {
+                            folderRow(folder.name, systemImage: "folder", id: folder.id, feeds: members)
+                                .tag(FeedFilter.folder(folder.id))
+                            if !collapsed.contains(folder.id) {
+                                ForEach(members) { feed in feedRow(feed).padding(.leading, 16) }
+                            }
                         }
                     }
 
@@ -144,7 +148,8 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("Plain RSS")
+            .navigationTitle("PlainRSS")
+            .testFlightFeedbackButton(isEnabled: showsFeedbackOnLists)
             .alert("Import Complete", isPresented: Binding(
                 get: { importSummary != nil },
                 set: { if !$0 { importSummary = nil } }
@@ -206,15 +211,19 @@ struct ContentView: View {
             }
         } content: {
             articleList
-                } detail: {
-            if let selectedArticle {
-                ArticleDetailView(article: selectedArticle)
-            } else {
-                ContentUnavailableView(
-                    "Select an Article",
-                    systemImage: "doc.text.magnifyingglass"
-                )
+                .testFlightFeedbackButton(isEnabled: showsFeedbackOnLists)
+        } detail: {
+            Group {
+                if let selectedArticle {
+                    ArticleDetailView(article: selectedArticle)
+                } else {
+                    ContentUnavailableView(
+                        "Select an Article",
+                        systemImage: "doc.text.magnifyingglass"
+                    )
+                }
             }
+            .testFlightFeedbackButton()
         }
         .alert("RSS Error", isPresented: Binding(
             get: { errorMessage != nil },
@@ -271,7 +280,7 @@ struct ContentView: View {
             ),
             document: exportDocument,
             contentType: .opml,
-            defaultFilename: "Plain RSS Subscriptions"
+            defaultFilename: "PlainRSS Subscriptions"
         ) { result in
             if case .failure(let error) = result {
                 errorMessage = error.localizedDescription
@@ -515,7 +524,7 @@ extension ContentView {
 
     private func exportFeeds() {
         exportDocument = OPMLDocument(feeds: sortedFeeds.map { feed in
-            OPMLFeed(title: feed.title, url: feed.url, folder: folders.first { $0.id == feed.folderID }?.name)
+            OPMLFeed(title: feed.title, url: feed.url, folder: FeedSections.exportName(of: feed, folders: folders))
         })
     }
 
@@ -588,7 +597,14 @@ extension ContentView {
 
     private func refreshFeed(_ feed: Feed, at url: URL) async throws {
         let id = feed.persistentModelID
-        let result = try await FeedFetcher.fetch(url: url, etag: feed.etag, lastModified: feed.lastModified)
+        // A feed not yet checked for podcast episodes is downloaded in full once, since
+        // "not modified" would leave it unchecked.
+        let unchecked = feed.isPodcast == nil
+        let result = try await FeedFetcher.fetch(
+            url: url,
+            etag: unchecked ? nil : feed.etag,
+            lastModified: unchecked ? nil : feed.lastModified
+        )
         try Task.checkCancellation()
         // A feed removed while its download was in flight is not added back.
         guard let feed = liveFeed(id) else { return }
@@ -619,14 +635,18 @@ extension ContentView {
         } else {
             feed = Feed(url: url.absoluteString, title: fetched.parsed.title)
             modelContext.insert(feed)
-            // A new feed is unfiled; open that group so the feed just added is visible.
-            var folded = collapsed
-            folded.expand(CollapsedFolders.unfiled)
-            collapsedFolders = folded.stored
         }
         feed.lastFetchedAt = Date()
         feed.etag = fetched.etag
         feed.lastModified = fetched.lastModified
+        // A download without entries says nothing about the feed's kind, so the last answer stands.
+        feed.isPodcast = fetched.parsed.articles.isEmpty ? (feed.isPodcast ?? false) : fetched.parsed.isPodcast
+        if existingFeed == nil {
+            // A new feed has no folder; open the group it lands in so the feed just added is visible.
+            var folded = collapsed
+            folded.expand(section(of: feed).collapseID)
+            collapsedFolders = folded.stored
+        }
 
         FeedArticleMerger.merge(fetched.parsed.articles, into: feed, sourceURL: url, context: modelContext)
         applyRetention(to: feed)
@@ -670,6 +690,23 @@ extension ContentView {
         return error.localizedDescription
     }
 
+    /// The feed-list group a feed is shown under.
+    private func section(of feed: Feed) -> FeedSection { FeedSections.section(of: feed, folders: folders) }
+
+    /// The row and feeds of a built-in group. A group without feeds is listed unless the
+    /// Show empty folders setting is off.
+    @ViewBuilder
+    private func builtInGroup(_ group: FeedSection) -> some View {
+        let members = sortedFeeds.filter { section(of: $0) == group }
+        if showEmptyFolders || !members.isEmpty {
+            folderRow(group.builtInName ?? "", systemImage: group.systemImage, id: group.collapseID, feeds: members)
+                .tag(group.filter)
+            if !collapsed.contains(group.collapseID) {
+                ForEach(members) { feed in feedRow(feed) }
+            }
+        }
+    }
+
     /// A folder's row: its name, the unread total of its feeds, and a button that hides or shows them.
     private func folderRow(_ name: String, systemImage: String, id: String, feeds members: [Feed]) -> some View {
         let isCollapsed = collapsed.contains(id)
@@ -704,8 +741,8 @@ extension ContentView {
         collapsedFolders = folded.stored
         // On iPad the selection stays on screen: a selected feed that is now hidden hands it to its folder.
         guard folded.contains(id), horizontalSizeClass == .regular,
-              case .feed(let url) = feedFilter, members.contains(where: { $0.url == url }) else { return }
-        feedFilter = id == CollapsedFolders.unfiled ? .unfiled : .folder(id)
+              case .feed(let url) = feedFilter, let hidden = members.first(where: { $0.url == url }) else { return }
+        feedFilter = section(of: hidden).filter
     }
 
     private func feedRow(_ feed: Feed) -> some View {
@@ -725,7 +762,10 @@ extension ContentView {
         .tag(FeedFilter.feed(feed.url))
         .contextMenu {
             Menu("Move to folder") {
-                Button("Unfiled") { move(feed, to: nil) }
+                // Out of every folder: back to Unfiled, or to Podcasts or YouTube for such a feed.
+                if let name = FeedSections.noFolderName(for: feed, folders: folders) {
+                    Button(name) { move(feed, to: nil) }
+                }
                 ForEach(folders) { folder in Button(folder.name) { move(feed, to: folder.id) } }
             }
             Button("Rename…", systemImage: "pencil") { renameText = feed.title; feedToRename = feed }

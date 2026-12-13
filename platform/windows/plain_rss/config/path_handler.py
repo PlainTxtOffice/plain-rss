@@ -27,10 +27,11 @@ IS_COMPILED = bool(
 DEV_ROOT = Path(__file__).resolve().parents[2]
 PYPROJECT_PATH = DEV_ROOT / "pyproject.toml"
 DEFAULT_APP_DATA_DIR_NAME = "plain-rss"
-# The portable build's data folder, beside the executable. Never derive it
+# The portable copy's data folder, beside the executable. Never derive it
 # from the executable's filename, which carries the version.
 PORTABLE_DATA_DIR_NAME = f"{DEFAULT_APP_DATA_DIR_NAME}-data"
-# Only the onefile build bundles this file, so it marks a portable build.
+# Only the portable zip adds this file, beside the executable, so it marks a
+# portable copy.
 PORTABLE_MARKER_NAME = "portable.marker"
 IS_PORTABLE = IS_COMPILED and (DEV_ROOT / PORTABLE_MARKER_NAME).is_file()
 # Builds before 2026-10-28 used this folder name; compiled builds rename it.
@@ -65,18 +66,14 @@ def migrate_legacy_folder(legacy: Path, current: Path) -> bool:
     return True
 
 
-def resolve_exe_dir() -> Path:
+def resolve_exe_dir(launched: str | None = None) -> Path:
     """Return the folder that holds the launched executable.
 
-    - A onefile build runs from a temporary unpack folder, so sys.executable
-      points there; Nuitka's __compiled__.containing_dir and sys.argv[0] point
-      at the real executable instead.
+    - Uses sys.argv[0], the executable's own path. Nuitka's
+      __compiled__.containing_dir names the folder above a standalone build's
+      folder, which would put the portable zip's data outside its folder.
     """
-    compiled = globals().get("__compiled__")
-    containing_dir = getattr(compiled, "containing_dir", None)
-    if containing_dir:
-        return Path(containing_dir).resolve()
-    return Path(sys.argv[0]).resolve().parent
+    return Path(launched or sys.argv[0]).resolve().parent
 
 
 def is_writable_dir(path: Path) -> bool:

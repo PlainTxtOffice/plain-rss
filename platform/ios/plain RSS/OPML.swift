@@ -34,7 +34,7 @@ nonisolated enum OPMLWriter {
         <?xml version="1.0" encoding="UTF-8"?>
         <opml version="2.0">
           <head>
-            <title>Plain RSS Subscriptions</title>
+            <title>PlainRSS Subscriptions</title>
             <dateCreated>\(rfc822Formatter.string(from: dateCreated))</dateCreated>
           </head>
           <body>
@@ -69,6 +69,8 @@ nonisolated final class OPMLParser: NSObject, XMLParserDelegate {
     private var feeds: [OPMLFeed] = []
     private var sawOPMLRoot = false
     private var folderStack: [String?] = []
+    private var topLevelOutlines = 0
+    private var feedsContainer: String?
 
     static func parse(data: Data) throws -> [OPMLFeed] {
         let delegate = OPMLParser()
@@ -78,7 +80,16 @@ nonisolated final class OPMLParser: NSObject, XMLParserDelegate {
         guard parser.parse(), delegate.sawOPMLRoot else {
             throw OPMLError.invalidFile
         }
-        return delegate.feeds
+        // Pocket Casts and some other apps put every subscription in one outline named "feeds".
+        // That container is not a folder the user made, so its feeds are imported without one.
+        guard delegate.topLevelOutlines == 1, let container = delegate.feedsContainer else {
+            return delegate.feeds
+        }
+        return delegate.feeds.map { feed in
+            var feed = feed
+            if feed.folder == container { feed.folder = nil }
+            return feed
+        }
     }
 
     func parser(
@@ -102,9 +113,12 @@ nonisolated final class OPMLParser: NSObject, XMLParserDelegate {
                 .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first { !$0.isEmpty }
             let enclosing = folderStack.last ?? nil
+            let isTopLevel = folderStack.isEmpty
+            if isTopLevel { topLevelOutlines += 1 }
 
             guard let url = attributes["xmlurl"]?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !url.isEmpty else {
+                if isTopLevel, title?.lowercased() == "feeds" { feedsContainer = title }
                 folderStack.append(title ?? enclosing)
                 return
             }

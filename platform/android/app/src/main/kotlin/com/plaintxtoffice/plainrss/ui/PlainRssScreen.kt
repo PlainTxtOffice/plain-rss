@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import com.plaintxtoffice.plainrss.R
 import com.plaintxtoffice.plainrss.domain.FeedActivity
 import com.plaintxtoffice.plainrss.domain.FeedQuietness
+import com.plaintxtoffice.plainrss.domain.FeedSection
 import com.plaintxtoffice.plainrss.domain.ReaderInput
 import com.plaintxtoffice.plainrss.domain.ReaderLibrary
 import com.plaintxtoffice.plainrss.domain.ReaderSanitizer
@@ -101,7 +102,6 @@ import com.plaintxtoffice.plainrss.model.FeedFilter
 import com.plaintxtoffice.plainrss.model.FeedFolder
 import com.plaintxtoffice.plainrss.model.FeedOrder
 import com.plaintxtoffice.plainrss.model.QuietFeedWarning
-import com.plaintxtoffice.plainrss.model.ReaderPreferences
 import com.plaintxtoffice.plainrss.network.ReaderImageFetcher
 import com.plaintxtoffice.plainrss.ui.theme.PlainRssTheme
 import com.plaintxtoffice.plainrss.ui.theme.RssOrangeLight
@@ -113,7 +113,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Top-level adaptive screen for Plain RSS.
+ * Top-level adaptive screen for PlainRSS.
  */
 @Composable
 fun PlainRssScreen(
@@ -141,6 +141,7 @@ fun PlainRssScreen(
   onArticleOrderChange: (ArticleOrder) -> Unit,
   onFeedOrderChange: (FeedOrder) -> Unit,
   onDateDisplayChange: (DateDisplay) -> Unit,
+  onShowEmptyFoldersChange: (Boolean) -> Unit,
   onQuietFeedWarningChange: (QuietFeedWarning) -> Unit,
   onRequestImportOpml: () -> Unit,
   onRequestExportOpml: () -> Unit,
@@ -206,6 +207,7 @@ fun PlainRssScreen(
       onArticleOrderChange = onArticleOrderChange,
       onFeedOrderChange = onFeedOrderChange,
       onDateDisplayChange = onDateDisplayChange,
+      onShowEmptyFoldersChange = onShowEmptyFoldersChange,
       onQuietFeedWarningChange = onQuietFeedWarningChange,
       onOpenPrivacyPolicy = openPrivacy,
       onDismiss = { showingSettings = false },
@@ -669,41 +671,48 @@ private fun FeedsPane(
         )
       }
       val collapsedFolders = uiState.preferences.collapsedFolders
-      val unfiledFeeds = uiState.unfiledFeeds
-      val unfiledCollapsed = ReaderPreferences.UNFILED_FOLDER_ID in collapsedFolders
-      item(key = "filter_unfiled") {
-        FilterRowItem(
-          title = stringResource(R.string.filter_unfiled),
-          badgeCount = unfiledFeeds.sumOf { unreadCounts[it.url] ?: 0 },
-          selected = uiState.selectedFilter == FeedFilter.Unfiled,
-          onClick = { onSelectFilter(FeedFilter.Unfiled) },
-          testTag = "filterUnfiled",
-          // A group without feeds has nothing to fold, so it gets no arrow.
-          collapsed = unfiledCollapsed.takeIf { unfiledFeeds.isNotEmpty() },
-          onToggleCollapsed = { onToggleFolderCollapsed(ReaderPreferences.UNFILED_FOLDER_ID) },
-        )
-      }
+      // A group or folder without feeds is listed unless the Show empty folders setting is off.
+      val showEmpty = uiState.preferences.showEmptyFolders
+      for ((section, titleRes, tag) in BUILT_IN_SECTIONS) {
+        val sectionFeeds = uiState.feedsIn(section)
+        if (!showEmpty && sectionFeeds.isEmpty()) continue
+        val sectionCollapsed = section.collapseId in collapsedFolders
+        item(key = "filter_${section.collapseId}") {
+          FilterRowItem(
+            title = stringResource(titleRes),
+            badgeCount = sectionFeeds.sumOf { unreadCounts[it.url] ?: 0 },
+            selected = uiState.selectedFilter == section.filter,
+            onClick = { onSelectFilter(section.filter) },
+            testTag = tag,
+            // A group without feeds has nothing to fold, so it gets no arrow.
+            collapsed = sectionCollapsed.takeIf { sectionFeeds.isNotEmpty() },
+            onToggleCollapsed = { onToggleFolderCollapsed(section.collapseId) },
+          )
+        }
 
-      items(
-        if (unfiledCollapsed) emptyList() else unfiledFeeds,
-        key = { "unfiled_${it.url}" },
-      ) { feed ->
-        FeedRowItem(
-          feed = feed,
-          unreadCount = unreadCounts[feed.url] ?: 0,
-          quietness = quietFeeds[feed.url],
-          folders = uiState.sortedFolders,
-          selected = uiState.selectedFilter == FeedFilter.FeedItem(feed.url),
-          indented = false,
-          onClick = { onSelectFilter(FeedFilter.FeedItem(feed.url)) },
-          onMoveToFolder = { folderId -> onMoveFeedToFolder(feed.url, folderId) },
-          onRename = { onRequestRenameFeed(feed) },
-          onRemove = { onRequestRemoveFeed(feed) },
-        )
+        items(
+          if (sectionCollapsed) emptyList() else sectionFeeds,
+          key = { "${section.collapseId}_${it.url}" },
+        ) { feed ->
+          FeedRowItem(
+            feed = feed,
+            unreadCount = unreadCounts[feed.url] ?: 0,
+            quietness = quietFeeds[feed.url],
+            folders = uiState.sortedFolders,
+            noFolderLabel = noFolderLabel(feed, uiState.folders),
+            selected = uiState.selectedFilter == FeedFilter.FeedItem(feed.url),
+            indented = false,
+            onClick = { onSelectFilter(FeedFilter.FeedItem(feed.url)) },
+            onMoveToFolder = { folderId -> onMoveFeedToFolder(feed.url, folderId) },
+            onRename = { onRequestRenameFeed(feed) },
+            onRemove = { onRequestRemoveFeed(feed) },
+          )
+        }
       }
 
       for ((id, name) in uiState.sortedFolders) {
         val folderFeeds = uiState.feedsInFolder(id)
+        if (!showEmpty && folderFeeds.isEmpty()) continue
         val folderCollapsed = id in collapsedFolders
         item(key = "folder_$id") {
           FilterRowItem(
@@ -725,6 +734,7 @@ private fun FeedsPane(
             unreadCount = unreadCounts[feed.url] ?: 0,
             quietness = quietFeeds[feed.url],
             folders = uiState.sortedFolders,
+            noFolderLabel = noFolderLabel(feed, uiState.folders),
             selected = uiState.selectedFilter == FeedFilter.FeedItem(feed.url),
             indented = true,
             onClick = { onSelectFilter(FeedFilter.FeedItem(feed.url)) },
@@ -765,6 +775,14 @@ private fun FeedsPane(
     }
   }
 }
+
+/** The built-in feed-list groups in display order, each with its title and test tag. */
+private val BUILT_IN_SECTIONS =
+  listOf(
+    Triple(FeedSection.Unfiled, R.string.filter_unfiled, "filterUnfiled"),
+    Triple(FeedSection.Podcasts, R.string.filter_podcasts, "filterPodcasts"),
+    Triple(FeedSection.YouTube, R.string.filter_youtube, "filterYouTube"),
+  )
 
 @Composable
 private fun FilterRowItem(
@@ -837,6 +855,7 @@ private fun FeedRowItem(
   unreadCount: Int,
   quietness: FeedQuietness?,
   folders: List<FeedFolder>,
+  noFolderLabel: String?,
   selected: Boolean,
   indented: Boolean,
   onClick: () -> Unit,
@@ -932,14 +951,17 @@ private fun FeedRowItem(
                   },
                 )
               } else {
-                DropdownMenuItem(
-                  text = { Text(stringResource(R.string.filter_unfiled)) },
-                  onClick = {
-                    showMenu = false
-                    showMoveSubmenu = false
-                    onMoveToFolder(null)
-                  },
-                )
+                // Out of every folder: back to Unfiled, or to Podcasts or YouTube for such a feed.
+                if (noFolderLabel != null) {
+                  DropdownMenuItem(
+                    text = { Text(noFolderLabel) },
+                    onClick = {
+                      showMenu = false
+                      showMoveSubmenu = false
+                      onMoveToFolder(null)
+                    },
+                  )
+                }
                 for ((id, name) in folders) {
                   DropdownMenuItem(
                     text = { Text(name) },
@@ -1682,7 +1704,7 @@ private fun PlainRssScreenCompactPreview() {
   val sampleArticle = Article(
     guid = "post-1",
     feedUrl = sampleFeed.url,
-    title = "Release 1.0 of Plain RSS for Android",
+    title = "Release 1.0 of PlainRSS for Android",
     link = "https://example.com/post-1",
     summary = "Follow RSS and Atom feeds and read articles in a focused interface.",
     publishedAt = 1_760_000_000_000L,
@@ -1722,6 +1744,7 @@ private fun PlainRssScreenCompactPreview() {
       onArticleOrderChange = {},
       onFeedOrderChange = {},
       onDateDisplayChange = {},
+      onShowEmptyFoldersChange = {},
       onQuietFeedWarningChange = {},
       onRequestImportOpml = {},
       onRequestExportOpml = {},

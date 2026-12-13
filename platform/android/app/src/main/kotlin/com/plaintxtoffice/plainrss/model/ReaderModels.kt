@@ -13,6 +13,11 @@ data class Feed(
   val retentionEnabled: Boolean = true,
   /** True once the user renames the feed, so a refresh keeps their title. */
   val hasCustomTitle: Boolean = false,
+  /**
+   * Whether the feed is a podcast, judged from its last download. Null until a download has
+   * been checked, as for feeds saved by a version that did not record it.
+   */
+  val isPodcast: Boolean? = null,
 )
 
 /**
@@ -48,6 +53,8 @@ sealed interface FeedFilter {
   data object Unread : FeedFilter
   data object Starred : FeedFilter
   data object Unfiled : FeedFilter
+  data object Podcasts : FeedFilter
+  data object YouTube : FeedFilter
   data class Folder(val id: String) : FeedFilter
   data class FeedItem(val url: String) : FeedFilter
 }
@@ -143,12 +150,19 @@ data class ReaderPreferences(
   val feedOrder: FeedOrder = FeedOrder.TITLE,
   val dateDisplay: DateDisplay = DateDisplay.AUTOMATIC,
   val lastAutoRefreshMillis: Long = 0L,
-  /** Folder ids whose feeds are hidden in the feed list; [UNFILED_FOLDER_ID] stands for Unfiled. */
+  /**
+   * Folder ids whose feeds are hidden in the feed list. [UNFILED_FOLDER_ID],
+   * [PODCASTS_FOLDER_ID] and [YOUTUBE_FOLDER_ID] stand for the built-in groups.
+   */
   val collapsedFolders: Set<String> = emptySet(),
   val quietFeedWarning: QuietFeedWarning = QuietFeedWarning.THREE_MONTHS,
+  /** Whether the feed list shows folders and built-in groups that hold no feed. */
+  val showEmptyFolders: Boolean = true,
 ) {
   companion object {
     const val UNFILED_FOLDER_ID = "unfiled"
+    const val PODCASTS_FOLDER_ID = "podcasts"
+    const val YOUTUBE_FOLDER_ID = "youtube"
     const val DEFAULT_RETENTION = 200
     val RETENTION_OPTIONS = listOf(50, 100, 200, 500, 1000)
   }
@@ -157,7 +171,12 @@ data class ReaderPreferences(
 /**
  * Parsed feed metadata and articles produced by [com.plaintxtoffice.plainrss.domain.RssFeedParser].
  */
-data class ParsedFeed(val title: String, val articles: List<ParsedArticle>)
+data class ParsedFeed(
+  val title: String,
+  val articles: List<ParsedArticle>,
+  /** True when most entries carry an audio or video attachment, as podcast episodes do. */
+  val isPodcast: Boolean = false,
+)
 
 /**
  * Single parsed article entry from an RSS or Atom document.

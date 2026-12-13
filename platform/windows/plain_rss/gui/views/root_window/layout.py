@@ -112,7 +112,7 @@ def _library_panel(navigation: QWidget, add: QAction) -> QFrame:
     icon = QLabel()
     icon.setPixmap(QIcon(str(ASSETS_DIR / "plain_rss.ico")).pixmap(32, 32))
     brand.addWidget(icon)
-    name = QLabel("Plain RSS")
+    name = QLabel("PlainRSS")
     name.setObjectName("brand")
     brand.addWidget(name, 1)
     sidebar.addLayout(brand)

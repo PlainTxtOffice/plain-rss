@@ -18,11 +18,13 @@ from plain_rss.domains.library.store import open_library
 from plain_rss.gui.views.root_window.panes.subscriptions import (
     COUNT,
     DEPTH,
+    ICON,
     KEY,
     KIND,
     LABEL,
     STATE,
     SubscriptionListPane,
+    folder_icon,
 )
 from plain_rss.gui.views.root_window.window import RootWindow
 
@@ -84,15 +86,58 @@ def test_subscriptions_are_listed_under_their_folders(
         ("feed", "Feed 04", 1),
         ("feed", "Feed 08", 1),
     ]
-    assert rows[-3:] == [
+    assert rows[5:10] == [
         ("folder", "Unfiled", 0),
         ("feed", "Feed 12", 1),
         ("feed", "Feed 13", 1),
+        ("folder", "Podcasts", 0),
+        ("folder", "YouTube", 0),
     ]
     assert sum(1 for kind, *_ in rows if kind == "feed") == 14
     pane.close()
     app.processEvents()
     library.db.close()
+
+
+def test_built_in_groups_have_their_own_icons(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    library = _library(tmp_path)
+    pane = SubscriptionListPane()
+    pane.render_scopes(library.feeds(), library.folders(), "all")
+    icons = [
+        (pane.item(i).data(KEY), pane.item(i).data(ICON))
+        for i in range(pane.count())
+        if pane.item(i).data(KIND) == "folder"
+    ]
+
+    # The user's folders keep the folder icon, even one named Podcasts.
+    assert ("folder:Podcasts", "folder") in icons
+    assert ("folder:News", "folder") in icons
+    assert icons[:3] == [
+        ("unfiled", "inbox"),
+        ("podcasts", "podcast"),
+        ("youtube", "video"),
+    ]
+    # Rows that are not folders draw no folder icon.
+    assert all(
+        not pane.item(i).data(ICON)
+        for i in range(pane.count())
+        if pane.item(i).data(KIND) != "folder"
+    )
+    pane.grab()  # Paints every row, including the outline icons.
+    pane.close()
+    app.processEvents()
+    library.db.close()
+
+
+def test_folder_icon_names_the_built_in_groups() -> None:
+    assert folder_icon("unfiled") == "inbox"
+    assert folder_icon("podcasts") == "podcast"
+    assert folder_icon("youtube") == "video"
+    assert folder_icon("folder:YouTube") == "folder"
 
 
 def test_without_folders_subscriptions_are_listed_on_their_own(
@@ -102,6 +147,14 @@ def test_without_folders_subscriptions_are_listed_on_their_own(
     app = QApplication.instance() or QApplication([])
     library = _library(tmp_path, folders=False)
     pane = SubscriptionListPane()
+    pane.render_scopes(library.feeds(), library.folders(), "all")
+    # The built-in groups are listed even when empty, unless that is off.
+    assert [label for kind, label, _ in _rows(pane) if kind == "folder"] == [
+        "Unfiled",
+        "Podcasts",
+        "YouTube",
+    ]
+    pane.set_show_empty(False)
     pane.render_scopes(library.feeds(), library.folders(), "all")
     rows = _rows(pane)
 

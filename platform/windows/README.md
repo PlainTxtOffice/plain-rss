@@ -42,5 +42,5 @@ desktop icon matches the README and Windows 11's rounded style. The GUI loads
 `assets/plain_rss.ico` at startup and the Nuitka scripts use it as the
 executable icon.
 
-See the [repository README](../../README.md) for what Plain RSS does and the
+See the [repository README](../../README.md) for what PlainRSS does and the
 [user manual](../../docs/USER_MANUAL.md) for using it.

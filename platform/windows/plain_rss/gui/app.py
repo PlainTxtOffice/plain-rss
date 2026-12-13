@@ -68,7 +68,7 @@ def run_app(
             APP_USER_MODEL_ID,
         )
     application = QApplication([])
-    application.setApplicationName("Plain RSS")
+    application.setApplicationName("PlainRSS")
     application.setFont(
         QFont("Segoe UI", max(10, application.font().pointSize()))
     )
@@ -84,7 +84,7 @@ def run_app(
         library,
     )
     if temporary:
-        window.setWindowTitle("Plain RSS — Temporary library")
+        window.setWindowTitle("PlainRSS — Temporary library")
 
     def foreground(state: Qt.ApplicationState) -> None:
         """Refresh on activation and revoke images when focus leaves the app."""

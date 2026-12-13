@@ -25,10 +25,6 @@ jobs:
           - variant: standalone
             script: standalone.ps1
             output: build/standalone/*.dist
-          # Ship the executable alone, without its staging folders.
-          - variant: onefile
-            script: onefile.ps1
-            output: build/onefile/*.exe
     defaults:
       run:
         shell: pwsh
@@ -52,7 +48,7 @@ jobs:
         run: python -m venv .venv
 
       - name: Install project and Nuitka
-        run: .venv/Scripts/python.exe -m pip install -e . "nuitka==4.2.2" zstandard
+        run: .venv/Scripts/python.exe -m pip install -e . "nuitka==4.2.2"
 
       - name: Build unsigned with free Nuitka
         run: ./scripts/nuitka/${{ matrix.script }}

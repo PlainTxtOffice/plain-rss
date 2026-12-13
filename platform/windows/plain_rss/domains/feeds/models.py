@@ -38,3 +38,5 @@ class ParsedFeed:
     etag: str = ""
     modified: str = ""
     unchanged: bool = False
+    # At least half of the entries carry an audio or video attachment.
+    is_podcast: bool = False

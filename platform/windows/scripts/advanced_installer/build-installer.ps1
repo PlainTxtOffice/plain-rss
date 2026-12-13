@@ -1,7 +1,7 @@
 #requires -Version 7.3
 <#
 .SYNOPSIS
-Package the Plain RSS standalone build as a Windows installer.
+Package the PlainRSS standalone build as a Windows installer.
 
 .DESCRIPTION
 Reads the version and packaging metadata from pyproject.toml, checks the
@@ -9,11 +9,16 @@ release .dist folder from scripts/nuitka/standalone.ps1, creates the Advanced
 Installer project on the first run, and builds
 build/installer/plain-rss-<version>-setup.exe.
 
-The installer is unsigned until signing is enabled on the Digital Signature
-page of the installer project. This script never signs anything itself.
+The installer project holds no signing settings: Advanced Installer builds the
+setup file unsigned. With -Sign the script then signs the finished setup file
+with Microsoft Artifact Signing, the same service that signs the executable.
 
 .PARAMETER PrepareOnly
 Create or update the installer project and stop before building the setup file.
+
+.PARAMETER Sign
+Sign the setup file with Microsoft Artifact Signing, for a distribution build.
+Without it the setup file is unsigned and for testing only.
 #>
 [CmdletBinding()]
 param(
@@ -22,10 +27,47 @@ param(
     [string]$PackagingDirectory = 'dev-docs/build_instructions/advanced_installer',
     [string]$OutputDirectory = 'build/installer',
     [string]$AdvancedInstaller = $env:ADVINST_COM,
-    [switch]$PrepareOnly
+    [switch]$PrepareOnly,
+    [switch]$Sign
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Signing. The setup file is signed after the build, by the same stand-in
+# signtool the Nuitka scripts use.
+function Assert-NoProjectSigning {
+    param([string]$Path)
+    # A signing row makes Advanced Installer sign during the build with a
+    # certificate from the Windows store, which Artifact Signing does not have.
+    [xml]$xml = Get-Content -LiteralPath $Path -Raw
+    $active = @(Get-AipRows $xml 'DigCertStoreComponent' | Where-Object { $_.GetAttribute('SignOptions') -ne '0' })
+    if ($active.Count -gt 0) {
+        throw "The installer project has its own signing switched on. Switch it off with: AdvancedInstaller.com /edit `"$Path`" /ResetSig"
+    }
+}
+
+function Get-SetupSigningTools {
+    $nuitkaScripts = Join-Path $PSScriptRoot '..\nuitka'
+    Import-Module (Join-Path $nuitkaScripts 'ReleaseSigning.psm1') -ErrorAction Stop
+    $tools = Get-ArtifactSigningTools
+    # Find a missing or expired Azure sign-in now, not after the build.
+    # Only the expiry time is read; the token itself is never printed.
+    $expires = & $tools.AzureCli account get-access-token --resource 'https://codesigning.azure.net' --query expiresOn --output tsv 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $expires) {
+        throw '-Sign needs an Azure sign-in. Sign in with az login as the code signing setup guide describes, then build again.'
+    }
+    return (Join-Path $nuitkaScripts 'ArtifactSignTool.ps1')
+}
+
+function Invoke-SetupSigning {
+    param([string]$SignScript, [string]$Path)
+    if ((Get-AuthenticodeSignature -LiteralPath $Path).Status -ne 'NotSigned') {
+        throw "The setup file is already signed, so it was not built unsigned: $Path"
+    }
+    & (Get-Process -Id $PID).Path -NoProfile -File $SignScript sign $Path
+    if ($LASTEXITCODE -ne 0) { throw "Signing the setup file failed with exit code $LASTEXITCODE." }
+    Assert-ReleaseSignature -Path $Path
+}
 
 # Installer input validation.
 function Read-InstallerMetadata {
@@ -59,11 +101,15 @@ print(json.dumps(dict(slug=project["name"], version=project["version"],
         $metadata.title.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0) {
         throw 'Invalid project name, packaging title, or company-name.'
     }
-    $publisherSlug = ($metadata.company.ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
-    if ($publisherSlug -notmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
-        throw 'The publisher must produce a nonempty lowercase installation slug.'
+    # Install under Program Files\Plain Text Office\<PascalCase app name>:
+    # the company name without "LLC", then the title without spaces.
+    $publisherFolder = ($metadata.company -replace '\s+LLC$', '').Trim()
+    $appFolder = $metadata.title -replace '\s', ''
+    if (-not $publisherFolder -or -not $appFolder -or
+        $publisherFolder.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0) {
+        throw 'The company name and title must produce an installation folder.'
     }
-    $metadata | Add-Member -NotePropertyName PublisherSlug -NotePropertyValue $publisherSlug
+    $metadata | Add-Member -NotePropertyName InstallFolder -NotePropertyValue ($publisherFolder + '\' + $appFolder)
     return $metadata
 }
 
@@ -133,9 +179,49 @@ function Initialize-AipPolicy {
     Save-InstallerProject $xml $Path
 }
 
+# Upgrades install to the current folder, not the previous version's.
+# Advanced Installer's AI_RESTORE_LOCATION copies the installed product's
+# folder into APPDIR, and on a major upgrade that is the old version's folder
+# (1.0.0 installed to plain-text-office-llc\plain-rss). Run it only for repair,
+# change, and removal of this same product, where it keeps a folder the user
+# chose. The major upgrade still removes the old version and its folder.
+$RestoreLocationCondition = 'APPDIR="" AND Installed'
+
+function Get-RestoreLocationRows {
+    param([xml]$Xml)
+    foreach ($sequence in @('MsiInstExSeqComponent', 'MsiInstallUISequenceComponent')) {
+        $rows = @(Get-AipRows $Xml $sequence | Where-Object { $_.Action -eq 'AI_RESTORE_LOCATION' })
+        if ($rows.Count -ne 1) { throw "AIP must contain one AI_RESTORE_LOCATION row in $sequence." }
+        $rows[0]
+    }
+}
+
+function Set-AipUpgradeLocation {
+    param([string]$Path)
+    [xml]$xml = Get-Content -LiteralPath $Path -Raw
+    $changed = $false
+    foreach ($row in (Get-RestoreLocationRows $xml)) {
+        if ($row.GetAttribute('Condition') -cne $RestoreLocationCondition) {
+            $row.SetAttribute('Condition', $RestoreLocationCondition)
+            $changed = $true
+        }
+    }
+    if ($changed) { Save-InstallerProject $xml $Path }
+}
+
+function Assert-AipUpgradeLocation {
+    param([xml]$Xml)
+    foreach ($row in (Get-RestoreLocationRows $Xml)) {
+        if ($row.GetAttribute('Condition') -cne $RestoreLocationCondition) {
+            throw 'AIP restores the previous version''s folder on upgrade. AI_RESTORE_LOCATION must run only when Installed.'
+        }
+    }
+}
+
 function Assert-InstallerProject {
     param([string]$Path, $Metadata, [string]$Architecture, [string]$Source)
     [xml]$xml = Get-Content -LiteralPath $Path -Raw
+    Assert-AipUpgradeLocation $xml
     $props = @{}
     foreach ($row in (Get-AipRows $xml 'MsiPropsComponent')) {
         $props[$row.GetAttribute('Property')] = $row.GetAttribute('Value')
@@ -155,10 +241,11 @@ function Assert-InstallerProject {
         throw 'AIP output must be ExeInside.'
     }
     $prefix = if ($Architecture -eq 'x64') { '[ProgramFiles64Folder]' } else { '[ProgramFilesFolder]' }
-    # The installation and shortcut folders are stable slugs, not display names.
+    # Installs go to Plain Text Office\<PascalCase name>; the shortcut sits
+    # directly in the Start menu, with no folder.
     $folders = @{
-        SET_APPDIR      = @(($prefix + $Metadata.PublisherSlug + '\' + $Metadata.slug))
-        SET_SHORTCUTDIR = @(('[ProgramMenuFolder]' + $Metadata.slug))
+        SET_APPDIR      = @(($prefix + $Metadata.InstallFolder))
+        SET_SHORTCUTDIR = @('[ProgramMenuFolder]')
     }
     foreach ($actionName in $folders.Keys) {
         $action = $xml.SelectSingleNode("//ROW[@Action='$actionName' and @Target]")
@@ -272,7 +359,7 @@ $architecture = Get-PayloadArchitecture $executable
 Assert-PayloadVersion $executable $metadata.version
 foreach ($required in @('PySide6/QtWidgets.pyd', 'assets/plain_rss.ico')) {
     if (-not (Test-Path -LiteralPath (Join-Path $SourceDirectory $required) -PathType Leaf)) {
-        throw "Missing standalone file $required. Supply the complete release .dist folder, not a onefile executable."
+        throw "Missing standalone file $required. Supply the complete release .dist folder, not a single executable."
     }
 }
 if (Test-Path -LiteralPath (Join-Path $SourceDirectory 'portable.marker')) {
@@ -296,8 +383,8 @@ if (-not (Test-Path -LiteralPath $projectFile)) {
         @('/SetProperty', "Manufacturer=$($metadata.company)"),
         @('/SetProperty', 'ALLUSERS=1'),
         @('/SetPackageType', $architecture, '-buildname', $buildName),
-        @('/SetAppdir', '-buildname', $buildName, '-path', ($programFiles + $metadata.PublisherSlug + '\' + $metadata.slug)),
-        @('/SetShortcutdir', '-buildname', $buildName, '-path', ('[ProgramMenuFolder]' + $metadata.slug)),
+        @('/SetAppdir', '-buildname', $buildName, '-path', ($programFiles + $metadata.InstallFolder)),
+        @('/SetShortcutdir', '-buildname', $buildName, '-path', '[ProgramMenuFolder]'),
         @('/NewSync', 'APPDIR', $SourceDirectory, '-existingfiles', 'keep'),
         @('/RefreshSync', 'APPDIR'),
         @('/NewShortcut', '-name', $metadata.title, '-dir', 'SHORTCUTDIR', '-target', "APPDIR\$executableName", '-wkdir', 'APPDIR'),
@@ -305,10 +392,12 @@ if (-not (Test-Path -LiteralPath $projectFile)) {
     )
     foreach ($command in $commands) { Invoke-InstallerCli (@('/edit', $initialProject) + $command) }
     Set-InstallerIcons $initialProject $icon
+    Set-AipUpgradeLocation $initialProject
     Assert-InstallerProject $initialProject $metadata $architecture $SourceDirectory
     [IO.File]::Move($initialProject, $projectFile)
     Write-Host "Created installer project: $projectFile"
 }
+Set-AipUpgradeLocation $projectFile
 Assert-InstallerProject $projectFile $metadata $architecture $SourceDirectory
 Set-InstallerIcons $projectFile $icon
 Invoke-InstallerCli @('/edit', $projectFile, '/RefreshSync', 'APPDIR')
@@ -328,6 +417,8 @@ if ($PrepareOnly) {
     Write-Host "Prepared installer project: $projectFile"
     return
 }
+Assert-NoProjectSigning $projectFile
+$signScript = if ($Sign) { Get-SetupSigningTools } else { $null }
 $previousWrite = if (Test-Path -LiteralPath $artifact) { (Get-Item -LiteralPath $artifact).LastWriteTimeUtc } else { $null }
 $started = [DateTime]::UtcNow
 Invoke-InstallerCli @('/rebuild', $projectFile, '-buildslist', $buildName)
@@ -340,10 +431,11 @@ if ($result.Length -eq 0 -or $result.LastWriteTimeUtc -lt $started -or $result.L
 Save-InstallerProject $project $projectFile
 Write-Host "AIP: $projectFile"
 Write-Host "Installer: $artifact"
+if ($Sign) { Invoke-SetupSigning $signScript $artifact }
 $signature = Get-AuthenticodeSignature -LiteralPath $artifact
 Write-Host "Signature: $($signature.Status)"
 if ($signature.Status -ne 'Valid') {
-    Write-Warning 'The installer is not signed. Enable signing on the Digital Signature page of the installer project for a distribution build.'
+    Write-Warning 'The installer is not signed. Pass -Sign for a distribution build.'
 }
 else {
     Write-Host "Signer: $($signature.SignerCertificate.Subject)"
@@ -351,3 +443,7 @@ else {
         Write-Warning 'The signature has no timestamp, so it stops validating when the certificate expires.'
     }
 }
+# Keep the current and the previous version of each build output; see
+# scripts/clean_builds.ps1.
+$cleanup = Join-Path $PSScriptRoot '..\clean_builds.ps1'
+if (Test-Path -LiteralPath $cleanup) { & $cleanup }

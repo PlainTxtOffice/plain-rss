@@ -43,6 +43,8 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
       prefs.getString(KEY_QUIET_FEED_WARNING, null),
     )
 
+    val showEmptyFolders = prefs.getBoolean(KEY_SHOW_EMPTY_FOLDERS, true)
+
     return ReaderPreferences(
       articleRetention = validRetention,
       refreshOnOpen = refreshOnOpen,
@@ -52,6 +54,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
       lastAutoRefreshMillis = lastAutoRefreshMillis,
       collapsedFolders = collapsedFolders,
       quietFeedWarning = quietFeedWarning,
+      showEmptyFolders = showEmptyFolders,
     )
   }
 
@@ -66,6 +69,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
           .putLong(KEY_LAST_AUTO_REFRESH, preferences.lastAutoRefreshMillis)
           .putStringSet(KEY_COLLAPSED_FOLDERS, preferences.collapsedFolders.toSet())
           .putString(KEY_QUIET_FEED_WARNING, preferences.quietFeedWarning.name)
+          .putBoolean(KEY_SHOW_EMPTY_FOLDERS, preferences.showEmptyFolders)
       }
   }
 
@@ -78,6 +82,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
     private const val KEY_DATE_DISPLAY = "dateDisplay"
     private const val KEY_LAST_AUTO_REFRESH = "lastAutoRefresh"
     private const val KEY_COLLAPSED_FOLDERS = "collapsedFolders"
+    private const val KEY_SHOW_EMPTY_FOLDERS = "showEmptyFolders"
     private const val KEY_QUIET_FEED_WARNING = "quietFeedWarning"
   }
 }

@@ -167,7 +167,16 @@ object ReaderLibrary {
   ): String? {
     val trimmed = input.trim()
     if (trimmed.isEmpty() || trimmed.length > 80) return null
-    if (trimmed.equals("Unfiled", ignoreCase = true)) return null
+    // An existing folder may already carry a built-in group's name; saving it unchanged is allowed.
+    val keepsOwnName = folders.any {
+      it.id == excludingId &&
+        it.name.equals(trimmed, ignoreCase = true)
+    }
+    if (!keepsOwnName &&
+      FeedSections.RESERVED_NAMES.any { it.equals(trimmed, ignoreCase = true) }
+    ) {
+      return null
+    }
     val duplicate = folders.any { folder ->
       folder.id != excludingId && folder.name.equals(trimmed, ignoreCase = true)
     }

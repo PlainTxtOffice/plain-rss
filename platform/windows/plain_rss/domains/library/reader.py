@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from plain_rss.domains.feeds.opml import Outline, folder_name
 from plain_rss.domains.feeds.rss import FeedEntry, Subscription
+from plain_rss.domains.library.sections import BUILT_IN, section
 
 if TYPE_CHECKING:
     import sqlite3
@@ -26,6 +27,8 @@ class Feed(Subscription):
     unread: int
     etag: str
     modified: str
+    # None until a download has shown whether the feed is a podcast.
+    podcast: bool | None = None
 
 
 class Library:
@@ -36,10 +39,19 @@ class Library:
         self.db = db
 
     def feeds(self, order: str = "Title") -> list[Feed]:
-        """List feeds in the requested sidebar order."""
+        """List feeds in the requested sidebar order.
+
+        - A feed not yet checked for podcast episodes is listed without its
+          cache validators, so its next refresh downloads the whole feed
+          instead of being answered with "not modified".
+        """
         rows = self.db.execute("""
             SELECT f.title, f.url, coalesce(f.folder,'') folder, f.updated,
-                count(a.guid) unread, f.etag, f.modified FROM feed f
+                count(a.guid) unread,
+                CASE WHEN f.podcast IS NULL THEN '' ELSE f.etag END etag,
+                CASE WHEN f.podcast IS NULL THEN '' ELSE f.modified END
+                    modified,
+                f.podcast FROM feed f
             LEFT JOIN article a ON a.feed_url=f.url AND a.is_read=0
             GROUP BY f.url
             ORDER BY f.title COLLATE NOCASE, f.url
@@ -62,7 +74,7 @@ class Library:
 
     def save_folder(self, name: str, previous: str = "") -> str:
         """Create or rename a folder with a unique case-insensitive name."""
-        name = folder_name(name)
+        name = folder_name(name, previous)
         if any(
             f != previous and f.casefold() == name.casefold()
             for f in self.folders()
@@ -129,18 +141,24 @@ class Library:
         clauses = {
             "unread": "AND NOT a.is_read",
             "starred": "AND a.starred",
-            "unfiled": "AND f.folder IS NULL",
             "all": "",
         }
         args: tuple[str, ...] = ()
         clause = clauses.get(scope)
-        if clause is None:
-            clause = (
-                "AND f.folder=?"
-                if scope.startswith("folder:")
-                else "AND f.url=?"
+        if clause is None and (
+            scope in BUILT_IN or scope.startswith("folder:")
+        ):
+            # A folder or built-in group holds the feeds the sidebar lists
+            # under it, which a podcast or YouTube feed's folder alone does
+            # not say.
+            folders = self.folders()
+            args = tuple(
+                f.url for f in self.feeds() if section(f, folders) == scope
             )
-            args = (scope.removeprefix("folder:"),)
+            clause = f"AND f.url IN ({','.join('?' * len(args))})"
+        elif clause is None:
+            clause = "AND f.url=?"
+            args = (scope,)
         # Only fixed clauses above enter SQL; user input is bound separately.
         rows = self.db.execute(
             "SELECT f.title feed_title,a.* FROM article a "  # noqa: S608
@@ -201,6 +219,13 @@ class Library:
                 (url,),
             )
             if not parsed.unchanged:
+                # A download without entries says nothing about the feed, so
+                # it keeps the earlier answer.
+                self.db.execute(
+                    "UPDATE feed SET podcast=CASE WHEN ? THEN ? "
+                    "ELSE coalesce(podcast,0) END WHERE url=?",
+                    (bool(parsed.entries), parsed.is_podcast, url),
+                )
                 seen = self._first_seen(url, parsed)
                 self.db.execute(
                     "UPDATE feed SET title=CASE WHEN custom THEN title "

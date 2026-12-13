@@ -84,6 +84,18 @@ def test_import_groups_and_counts() -> None:
     library.db.close()
 
 
+def test_opml_import_ignores_a_lone_feeds_container() -> None:
+    wrapped = b"""<opml><body><outline text="feeds">
+    <outline text="Show" xmlUrl="https://show.example/feed"/>
+    <outline text="Tech"><outline xmlUrl="https://tech.example/feed"/></outline>
+    </outline></body></opml>"""
+    assert [f.folder for f in read_opml(wrapped, set()).feeds] == ["", "Tech"]
+    beside = b"""<opml><body><outline text="Feeds">
+    <outline xmlUrl="https://show.example/feed"/></outline>
+    <outline xmlUrl="https://news.example/feed"/></body></opml>"""
+    assert [f.folder for f in read_opml(beside, set()).feeds] == ["Feeds", ""]
+
+
 def test_malformed_legacy_file_can_be_retried(tmp_path: Path) -> None:
     path = tmp_path / "subscriptions.json"
     path.write_text("{", encoding="utf-8")

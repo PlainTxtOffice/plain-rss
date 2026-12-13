@@ -8,10 +8,10 @@ import Testing
 struct AndroidParityTests {
     @Test func deviceSummaryHasThreeLines() {
         let summary = Feedback.deviceSummary(
-            appName: "Plain RSS", version: "1.0", build: "1",
+            appName: "PlainRSS", version: "1.0", build: "1",
             systemName: "iOS", systemVersion: "26.4", model: "iPhone17,1"
         )
-        #expect(summary == "Plain RSS 1.0 (1)\niOS 26.4\niPhone17,1")
+        #expect(summary == "PlainRSS 1.0 (1)\niOS 26.4\niPhone17,1")
     }
 
     @Test func emailBodyLeavesRoomAboveTheSummary() {
@@ -19,15 +19,15 @@ struct AndroidParityTests {
     }
 
     @Test func emailDraftCarriesOnlySubjectAndSummary() throws {
-        let url = try #require(Feedback.emailURL(kind: .bugReport, deviceSummary: "Plain RSS 1.0 (1)\niOS 26.4\niPhone17,1"))
+        let url = try #require(Feedback.emailURL(kind: .bugReport, deviceSummary: "PlainRSS 1.0 (1)\niOS 26.4\niPhone17,1"))
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
         #expect(components.scheme == "mailto")
         #expect(components.path == "feedback@plaintxtoffice.com")
         let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
         #expect(items.count == 2)
-        #expect(items["subject"] == "Plain RSS bug report (iOS)")
-        #expect(items["body"] == "\n\nPlain RSS 1.0 (1)\niOS 26.4\niPhone17,1")
-        #expect(Feedback.subject(for: .featureRequest) == "Plain RSS feature request (iOS)")
+        #expect(items["subject"] == "PlainRSS bug report (iOS)")
+        #expect(items["body"] == "\n\nPlainRSS 1.0 (1)\niOS 26.4\niPhone17,1")
+        #expect(Feedback.subject(for: .featureRequest) == "PlainRSS feature request (iOS)")
     }
 
     @MainActor @Test func renamedFeedKeepsItsTitleOnRefresh() throws {

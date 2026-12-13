@@ -10,13 +10,26 @@ from defusedxml import ElementTree
 from plain_rss.domains.feeds.addresses import secure_address, web_address
 
 MAX_FOLDER_NAME = 80
+# The sidebar's built-in groups; a new folder cannot take one of their names.
+RESERVED_NAMES = frozenset({"unfiled", "podcasts", "youtube"})
 
 
-def folder_name(name: str) -> str:
-    """Validate and trim a library folder name."""
+def folder_name(name: str, previous: str = "") -> str:
+    """Validate and trim a library folder name.
+
+    - A folder that already has a reserved name, from an earlier version,
+      keeps it when it is saved again as ``previous``.
+    """
     name = name.strip()
-    if not name or len(name) > MAX_FOLDER_NAME or name.casefold() == "unfiled":
-        msg = "Choose a name of 1 to 80 characters other than Unfiled."
+    reserved = (
+        name.casefold() in RESERVED_NAMES
+        and name.casefold() != previous.casefold()
+    )
+    if not name or len(name) > MAX_FOLDER_NAME or reserved:
+        msg = (
+            "Choose a name of 1 to 80 characters other than Unfiled, "
+            "Podcasts or YouTube."
+        )
         raise ValueError(msg)
     return name
 
@@ -39,6 +52,16 @@ class ImportResult:
     invalid: int = 0
 
 
+def _is_wrapper(node: ET.Element) -> bool:
+    """Tell whether an outline is a container named "feeds".
+
+    - Pocket Casts and some other apps put every subscription in one such
+      outline, which is not a folder the user made.
+    """
+    label = node.get("title") or node.get("text") or ""
+    return "xmlUrl" not in node.attrib and label.strip().casefold() == "feeds"
+
+
 def read_opml(payload: bytes, known: set[str]) -> ImportResult:
     """Read outlines iteratively so deeply nested folders remain usable."""
     root = ElementTree.fromstring(payload)
@@ -48,11 +71,16 @@ def read_opml(payload: bytes, known: set[str]) -> ImportResult:
         raise ValueError(msg)
     seen = known.copy()
     result = ImportResult()
-    pending = [(node, "") for node in reversed(body.findall("outline"))]
+    top = body.findall("outline")
+    wrapper = top[0] if len(top) == 1 and _is_wrapper(top[0]) else None
+    pending = [(node, "") for node in reversed(top)]
     while pending:
         node, folder = pending.pop()
         label = node.get("title") or node.get("text") or ""
-        if "xmlUrl" in node.attrib:
+        if node is wrapper:
+            # Its feeds are imported without a folder.
+            pass
+        elif "xmlUrl" in node.attrib:
             # An http:// entry is stored as https://, the only kind loaded.
             address = secure_address(web_address(node.get("xmlUrl", "")))
             if not address:
@@ -80,7 +108,7 @@ def write_opml(feeds: list[Outline]) -> bytes:
     root = ET.Element("opml", version="2.0")
     ET.SubElement(
         ET.SubElement(root, "head"), "title"
-    ).text = "Plain RSS Subscriptions"
+    ).text = "PlainRSS Subscriptions"
     body = ET.SubElement(root, "body")
     folders: dict[str, ET.Element] = {}
     for feed in feeds:

@@ -108,6 +108,8 @@ class ReaderLibraryTest {
     assertEquals("Tech", ReaderLibrary.validateFolderName("  Tech  ", existing))
     assertNull(ReaderLibrary.validateFolderName("", existing))
     assertNull(ReaderLibrary.validateFolderName("unfiled", existing))
+    assertNull(ReaderLibrary.validateFolderName("podcasts", existing))
+    assertNull(ReaderLibrary.validateFolderName("YouTube", existing))
     assertNull(ReaderLibrary.validateFolderName("NEWS", existing))
     assertEquals("News", ReaderLibrary.validateFolderName("News", existing, excludingId = "1"))
   }

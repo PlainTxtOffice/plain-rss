@@ -10,7 +10,7 @@ import org.junit.Test
 
 class FeedbackTest {
   private val summary = formatDeviceSummary(
-    appName = "Plain RSS",
+    appName = "PlainRSS",
     versionName = "1.0.0",
     versionCode = 1L,
     androidRelease = "16",
@@ -26,7 +26,7 @@ class FeedbackTest {
 
   @Test
   fun formatDeviceSummary_listsAppAndroidAndDevice() {
-    assertEquals("Plain RSS 1.0.0 (1)\nAndroid 16 (API 36)\nGoogle Pixel 9", summary)
+    assertEquals("PlainRSS 1.0.0 (1)\nAndroid 16 (API 36)\nGoogle Pixel 9", summary)
   }
 
   @Test

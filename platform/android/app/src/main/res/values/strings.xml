@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Plain RSS</string>
+    <string name="app_name">PlainRSS</string>
     <string name="filter_all_articles">All Articles</string>
     <string name="filter_unread">Unread</string>
     <string name="filter_starred">Starred</string>
     <string name="filter_unfiled">Unfiled</string>
+    <string name="filter_podcasts">Podcasts</string>
+    <string name="filter_youtube" translatable="false">YouTube</string>
     <string name="nav_title_folder_fallback">Folder</string>
     <string name="nav_title_articles_fallback">Articles</string>
     <string name="action_folders">Folders</string>
@@ -79,7 +81,7 @@
     <string name="action_cancel_rename">Cancel rename</string>
     <string name="action_rename">Rename</string>
     <string name="action_remove">Remove</string>
-    <string name="folder_manager_note">Removing a folder moves its feeds to Unfiled. To move a feed, use its menu in the feed list.</string>
+    <string name="folder_manager_note">Removing a folder moves its feeds to Unfiled, Podcasts or YouTube. To move a feed, use its menu in the feed list.</string>
     <string name="apply_retention_dialog_title">Apply the %1$d-article limit to every feed?</string>
     <string name="apply_retention_dialog_message">Keeps the newest articles and every starred one, and applies the limit on future refreshes. This can’t be undone, and the feed may no longer offer the older articles.</string>
     <string name="apply_retention_confirm">Delete excess unstarred articles</string>
@@ -98,6 +100,8 @@
     <string name="settings_feed_sorting">Feed sorting</string>
     <string name="settings_article_dates">Article dates</string>
     <string name="settings_dates_note">Articles without a date show “Date unavailable” and sort after dated ones.</string>
+    <string name="settings_show_empty_folders">Show empty folders</string>
+    <string name="settings_empty_folders_note">Lists Unfiled, Podcasts, YouTube and your own folders even when they hold no feeds.</string>
     <string name="settings_storage_heading">Storage</string>
     <string name="settings_about_heading">About</string>
     <string name="settings_version">Version %1$s</string>
@@ -120,16 +124,16 @@
     <string name="action_open_contact_form">Open contact form</string>
     <string name="feedback_kind_bug">bug report</string>
     <string name="feedback_kind_feature">feature request</string>
-    <string name="feedback_subject">Plain RSS %1$s (Android)</string>
+    <string name="feedback_subject">PlainRSS %1$s (Android)</string>
     <string name="feedback_no_email_app">No email app is available on this device. Use Open contact form instead.</string>
     <string name="feedback_no_browser">No browser is available to open the contact form. Use Report a bug or Request a feature to write an email instead.</string>
     <string name="storage_recovery_title">Your data couldn’t be opened</string>
-    <string name="storage_recovery_message">Plain RSS couldn’t open your saved feed library. Your existing data file has been left untouched.</string>
+    <string name="storage_recovery_message">PlainRSS couldn’t open your saved feed library. Your existing data file has been left untouched.</string>
     <string name="storage_recovery_instructions">Choose Retry to try opening it again, or Continue Without Saving to use temporary memory for this session.</string>
     <string name="action_retry">Retry</string>
     <string name="action_continue_without_saving">Continue Without Saving</string>
     <string name="settings_quiet_feeds">Warn about quiet feeds</string>
-    <string name="settings_privacy_link">How Plain RSS handles your data</string>
+    <string name="settings_privacy_link">How PlainRSS handles your data</string>
     <string name="quiet_feed_off">Off</string>
     <string name="quiet_feed_one_month">After 1 month</string>
     <string name="quiet_feed_three_months">After 3 months</string>

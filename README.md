@@ -2,10 +2,10 @@
 <!-- Authoring guidance: dev-docs/specs/README_SPEC.instructions.md -->
 <!-- rumdl-disable MD033 MD041 -->
 <p align="center">
-  <img src="assets/icons/icon-github-readme.svg" alt="Plain RSS icon" width="96">
+  <img src="assets/icons/icon-github-readme.svg" alt="PlainRSS icon" width="96">
 </p>
 
-<h1 align="center">Plain RSS</h1>
+<h1 align="center">PlainRSS</h1>
 
 <p align="center">
   A private, quiet reader for the websites you choose. Follow their RSS and
@@ -25,7 +25,7 @@
 <p align="center">
   <a href="#download">Download</a> ·
   <a href="docs/USER_MANUAL.md">User manual</a> ·
-  <a href="docs/PRIVACY.md">Privacy</a>
+  <a href="https://plaintxtoffice.com/apps/plain-rss/privacy/">Privacy</a>
 </p>
 <!-- rumdl-enable MD033 MD041 -->
 
@@ -33,13 +33,13 @@
 
 ## About
 
-Plain RSS brings updates from the websites you choose into one quiet reader,
+PlainRSS brings updates from the websites you choose into one quiet reader,
 with no account, no ads and no feed service in between. Subscribe to a site's
 feed, refresh when you want to see what is new, and read the articles in a
 clean reader. Your subscriptions and downloaded articles are stored on your own
-device. Plain RSS is available for Android and for iOS on iPhone and iPad.
+device. PlainRSS is available for Android and for iOS on iPhone and iPad.
 
-<!-- Verified from: platform/ios/plain RSS/ContentView.swift; platform/ios/plain RSS/Item.swift; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/storage/LibraryStore.kt; docs/PRIVACY.md -->
+<!-- Verified from: platform/ios/plain RSS/ContentView.swift; platform/ios/plain RSS/Item.swift; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/storage/LibraryStore.kt; dev-docs/website/privacy_page.md -->
 
 ## Why RSS
 
@@ -57,7 +57,7 @@ follow the news.
   Subscribe to the companies you follow, and a new release shows up the next
   time you refresh after the company posts it.
 
-By default, Plain RSS refreshes when you open or return to the app, at most
+By default, PlainRSS refreshes when you open or return to the app, at most
 once every 15 minutes; you can turn that off in Settings and refresh only when
 you choose. It does not check feeds in the background, so new articles arrive
 when you open it.
@@ -98,7 +98,7 @@ when you open it.
 <!-- rumdl-disable MD033 -->
 <p align="center">
   <a href="platform/android/assets/screenshots/article_list.png">
-    <img src="platform/android/assets/screenshots/article_list.png" alt="Plain RSS on Android showing the All Articles list with search, a starred article, and read and star buttons" width="280">
+    <img src="platform/android/assets/screenshots/article_list.png" alt="PlainRSS on Android showing the All Articles list with search, a starred article, and read and star buttons" width="280">
   </a>
 </p>
 <!-- rumdl-enable MD033 -->
@@ -111,7 +111,7 @@ when a capture is available.
 <!-- rumdl-disable MD033 -->
 <p align="center">
   <a href="platform/windows/assets/screenshots/main_window.png">
-    <img src="platform/windows/assets/screenshots/main_window.png" alt="Plain RSS on Windows showing subscriptions, an article list, and an article preview" width="640">
+    <img src="platform/windows/assets/screenshots/main_window.png" alt="PlainRSS on Windows showing subscriptions, an article list, and an article preview" width="640">
   </a>
 </p>
 <!-- rumdl-enable MD033 -->
@@ -142,5 +142,5 @@ the app and device details filled in, or to open the contact page.
 
 ## License
 
-Plain RSS is licensed under the [MIT License](LICENSE).
+PlainRSS is licensed under the [MIT License](LICENSE).
 Copyright © 2026 Plain Text Office LLC.

@@ -307,6 +307,7 @@ fun SettingsDialog(
   onArticleOrderChange: (ArticleOrder) -> Unit,
   onFeedOrderChange: (FeedOrder) -> Unit,
   onDateDisplayChange: (DateDisplay) -> Unit,
+  onShowEmptyFoldersChange: (Boolean) -> Unit,
   onQuietFeedWarningChange: (QuietFeedWarning) -> Unit,
   onOpenPrivacyPolicy: () -> Unit,
   onDismiss: () -> Unit,
@@ -460,6 +461,26 @@ fun SettingsDialog(
         )
         Text(
           text = stringResource(R.string.settings_dates_note),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = stringResource(R.string.settings_show_empty_folders),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          Switch(
+            checked = preferences.showEmptyFolders,
+            onCheckedChange = onShowEmptyFoldersChange,
+            modifier = Modifier.testTag("showEmptyFoldersSwitch"),
+          )
+        }
+        Text(
+          text = stringResource(R.string.settings_empty_folders_note),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

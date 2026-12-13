@@ -31,6 +31,6 @@ plugins {
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-rootProject.name = "Plain RSS"
+rootProject.name = "PlainRSS"
 
 include(":app")

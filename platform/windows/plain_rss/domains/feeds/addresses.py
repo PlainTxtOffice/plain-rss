@@ -97,6 +97,12 @@ def subscription_address(value: str) -> str:
     return address
 
 
+def is_youtube_feed(address: str) -> bool:
+    """Identify the feed YouTube publishes for a channel or playlist."""
+    parts = urlsplit(web_address(address))
+    return parts.hostname in _YOUTUBE and parts.path == "/feeds/videos.xml"
+
+
 def is_video(address: str) -> bool:
     """Identify public YouTube watch links."""
     parts = urlsplit(web_address(address))
