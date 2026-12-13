@@ -2,7 +2,7 @@
 last_updated: 2026-12-13
 version: 6.8.2
 product_versions:
-  windows: "1.1.1"
+  windows: "1.1.2"
   ios: "1.3.0"
   android: "1.3.0"
 generated_from: "dev-docs/specs/USER_MANUAL_SPEC.instructions.md"
@@ -18,7 +18,7 @@ and previews. iOS and Android use a feed list, article
 list, and article reader.
 
 This manual describes the current repository implementation. Windows metadata
-reports version **1.1.1**; iOS application metadata reports **1.3.0**, build
+reports version **1.1.2**; iOS application metadata reports **1.3.0**, build
 **10**; Android application metadata reports **1.3.0**. Version 1.2.0 is
 available on Google Play and the App Store. Features marked with an iOS or
 Android version need that version or later. Windows 1.0.0 is available as an
@@ -222,6 +222,9 @@ current search results.
 <!-- Verified from: platform/ios/plain RSS/ContentView.swift [visibleArticles, articleList, markVisibleAsRead, ArticleDetailView]; platform/ios/plain RSS/ReaderSettings.swift [excess]; platform/windows/plain_rss/gui/views/root_window/window.py; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt [visibleArticles, markVisibleAsRead]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt [ArticlesPane, SwipeableArticleRow, ArticleRowItem, ArticleDetailPane]; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/ReaderLibrary.kt [excessArticles] -->
 
 ### Organize Windows feeds
+
+On Windows 1.1.2, the sidebar follows the Windows light or dark mode and
+changes as soon as you switch it.
 
 Choose **Folders > New folder…** to create a folder. Select a subscription and
 choose **Feeds > Move to folder…** or **Rename feed…**. To rename or remove a

@@ -35,6 +35,10 @@ from plain_rss.domains.library.sections import (
     YOUTUBE,
     section,
 )
+from plain_rss.gui.views.root_window.theme import (
+    SidebarColors,
+    sidebar_colors,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -62,8 +66,6 @@ ARROW_WIDTH = 14
 # The stylesheet pads and borders each row by about this much on each side.
 EDGE = 11
 COUNT_GAP = 8
-MUTED = QColor("#bdb9b2")
-ACCENT = QColor("#f39a55")
 
 type Row = tuple[str, str, str, int, int, str]
 type Index = QModelIndex | QPersistentModelIndex
@@ -151,6 +153,13 @@ class _RowDelegate(QStyledItemDelegate):
             index.data(LABEL) or "", Qt.TextElideMode.ElideRight, max(room, 20)
         )
 
+    def _colors(self) -> SidebarColors:
+        """Return the colors of the list this delegate draws for."""
+        pane = self.parent()
+        if isinstance(pane, SubscriptionListPane):
+            return pane.colors
+        return sidebar_colors()
+
     def paint(
         self, painter: QPainter, option: QStyleOptionViewItem, index: Index
     ) -> None:
@@ -164,11 +173,13 @@ class _RowDelegate(QStyledItemDelegate):
         )
         selected = bool(option.state & QStyle.StateFlag.State_Selected)  # type: ignore[attr-defined]
         count = index.data(COUNT) or 0
+        colors = self._colors()
+        muted, accent = QColor(colors.muted), QColor(colors.accent)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         left, middle = rect.left(), rect.center().y()
         if kind == "folder":
-            pen = QPen(MUTED, 1.6)
+            pen = QPen(muted, 1.6)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             painter.setPen(pen)
@@ -180,7 +191,7 @@ class _RowDelegate(QStyledItemDelegate):
                 [QPointF(left + x, middle + y) for x, y in points]
             )
             icon = left + ARROW_WIDTH
-            color = ACCENT if selected else MUTED
+            color = accent if selected else muted
             name = index.data(ICON) or "folder"
             if name == "folder":
                 painter.setPen(Qt.PenStyle.NoPen)
@@ -193,10 +204,10 @@ class _RowDelegate(QStyledItemDelegate):
                 _draw_group_icon(painter, name, icon, middle)
         elif kind == "feed":
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(ACCENT if count else QColor("#6f6d6a"))
+            painter.setBrush(accent if count else QColor(colors.quiet_dot))
             painter.drawEllipse(left + 4, middle - 3, 6, 6)
         if count:
-            painter.setPen(QColor("#ffffff") if selected else MUTED)
+            painter.setPen(QColor(colors.selected_text) if selected else muted)
             painter.drawText(
                 rect,
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
@@ -220,11 +231,17 @@ class SubscriptionListPane(QListWidget):
         self.setWordWrap(False)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.colors = sidebar_colors()
         self.setItemDelegate(_RowDelegate(self))
         self._collapsed: set[str] = set()
         self._feeds: list[Feed] = []
         self._folders: list[str] = []
         self._show_empty = True
+
+    def set_colors(self, colors: SidebarColors) -> None:
+        """Draw the rows' marks and counts in a theme's colors."""
+        self.colors = colors
+        self.viewport().update()
 
     def set_show_empty(self, show: bool) -> None:  # noqa: FBT001
         """Choose whether folders and groups without feeds are listed."""

@@ -122,16 +122,7 @@ struct ContentView: View {
                     builtInGroup(.unfiled)
                     builtInGroup(.podcasts)
                     builtInGroup(.youTube)
-                    ForEach(folders) { folder in
-                        let members = sortedFeeds.filter { section(of: $0) == .folder(folder.id) }
-                        if showEmptyFolders || !members.isEmpty {
-                            folderRow(folder.name, systemImage: "folder", id: folder.id, feeds: members)
-                                .tag(FeedFilter.folder(folder.id))
-                            if !collapsed.contains(folder.id) {
-                                ForEach(members) { feed in feedRow(feed).padding(.leading, 16) }
-                            }
-                        }
-                    }
+                    ForEach(folders) { folder in userFolder(folder) }
 
                     if feeds.isEmpty {
                         Button {
@@ -703,6 +694,20 @@ extension ContentView {
                 .tag(group.filter)
             if !collapsed.contains(group.collapseID) {
                 ForEach(members) { feed in feedRow(feed) }
+            }
+        }
+    }
+
+    /// The row and feeds of one of the user's folders. Kept out of `body` so the
+    /// compiler checks the feed list in parts.
+    @ViewBuilder
+    private func userFolder(_ folder: FeedFolder) -> some View {
+        let members = sortedFeeds.filter { section(of: $0) == .folder(folder.id) }
+        if showEmptyFolders || !members.isEmpty {
+            folderRow(folder.name, systemImage: "folder", id: folder.id, feeds: members)
+                .tag(FeedFilter.folder(folder.id))
+            if !collapsed.contains(folder.id) {
+                ForEach(members) { feed in feedRow(feed).padding(.leading, 16) }
             }
         }
     }

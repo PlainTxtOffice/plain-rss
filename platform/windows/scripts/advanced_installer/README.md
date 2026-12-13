@@ -84,8 +84,9 @@ The installer project holds no signing settings, so Advanced Installer builds
 the setup file unsigned. With `-Sign` the script first checks the signing
 tools and the Azure sign-in, builds, signs the finished setup file, and stops
 unless the signature is valid, timestamped and from Plain Text Office LLC.
-This signs the outer setup file only. The machine setup is in
-[Code Signing Setup](../../dev-docs/build_instructions/code_signing/SETUP.md).
+This signs the outer setup file only. The machine setup is in the private
+guide `dev-docs/build_instructions/code_signing/SETUP.md`, which is not
+published.
 
 The script refuses to build when the project has signing of its own switched
 on, and says how to switch it off. It prints the setup file's signature

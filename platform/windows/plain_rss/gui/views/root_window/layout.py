@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -18,29 +18,11 @@ from PySide6.QtWidgets import (
 )
 
 from plain_rss.config.path_handler import ASSETS_DIR
+from plain_rss.gui.views.root_window.theme import sidebar_colors, sidebar_style
 
+# The sidebar's own rules come from theme.sidebar_style, which follows the
+# Windows light or dark theme.
 _STYLE = """
-QFrame#rail { background: #2b2d31; border-radius: 10px; }
-QLabel#brand { color: #f4f1ea; font-size: 20px; font-weight: 650; }
-QListWidget#navigation {
-    background: transparent;
-    border: 0;
-    color: #f4f1ea;
-    outline: 0;
-}
-QListWidget#navigation::item {
-    padding: 6px 9px;
-    border: 2px solid transparent;
-    border-radius: 5px;
-}
-QListWidget#navigation::item:disabled { color: #bdb9b2; padding-top: 14px; }
-QListWidget#navigation::item:selected {
-    color: #fff;
-    background: #474548;
-    border-left-color: #f08a3c;
-}
-QListWidget#navigation::item:hover:!selected { background: #383a3e; }
-QListWidget#navigation::item:focus { border: 2px solid #f5ac73; }
 QPushButton#subscribe {
     color: #242427;
     background: #f39a55;
@@ -50,7 +32,6 @@ QPushButton#subscribe {
     font-weight: bold;
 }
 QPushButton#subscribe:hover { background: #ffb278; }
-QPushButton#subscribe:focus { border: 2px solid white; }
 QFrame#panel {
     background: palette(base);
     border: 1px solid palette(midlight);
@@ -139,7 +120,13 @@ class ReadingWorkspace(QWidget):
     ) -> None:
         """Place reading tools beside the content they affect."""
         super().__init__()
-        self.setStyleSheet(_STYLE)
+        self._navigation = navigation
+        self.apply_theme()
+        application = QGuiApplication.instance()
+        if isinstance(application, QGuiApplication):
+            application.styleHints().colorSchemeChanged.connect(
+                lambda _scheme: self.apply_theme()
+            )
         add, refresh, import_opml = library_actions
         rail = _library_panel(navigation, add)
         middle = self._article_panel(articles, refresh, import_opml)
@@ -163,6 +150,14 @@ class ReadingWorkspace(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 4)
         layout.addWidget(splitter)
+
+    def apply_theme(self, dark: bool | None = None) -> None:  # noqa: FBT001
+        """Color the sidebar for a theme, or for the current Windows theme."""
+        colors = sidebar_colors(dark)
+        self.setStyleSheet(_STYLE + sidebar_style(colors))
+        set_colors = getattr(self._navigation, "set_colors", None)
+        if callable(set_colors):
+            set_colors(colors)
 
     def _article_panel(
         self, articles: QWidget, refresh: QAction, import_opml: QAction
