@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/PlainTxtOffice/plain-rss" alt="MIT license"></a>
   <a href="https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss"><img src="https://img.shields.io/badge/platform-Android-3DDC84" alt="Platform: Android, on Google Play"></a>
   <a href="https://apps.apple.com/app/id6837553488"><img src="https://img.shields.io/badge/platform-iOS-3DDC84" alt="Platform: iOS, on the App Store"></a>
-  <a href="https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/platform-Windows-3DDC84" alt="Platform: Windows, on GitHub releases"></a>
+  <a href="https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.2.0"><img src="https://img.shields.io/badge/platform-Windows-3DDC84" alt="Platform: Windows, on GitHub releases"></a>
   <a href="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/android-build.yml"><img src="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/android-build.yml/badge.svg?branch=main" alt="Android build status"></a>
   <a href="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/ios-build.yml"><img src="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/ios-build.yml/badge.svg?branch=main" alt="iOS Simulator build status"></a>
   <a href="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/ci.yml"><img src="https://github.com/PlainTxtOffice/plain-rss/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows checks status"></a>
@@ -122,7 +122,7 @@ when a capture is available.
 | --- | --- | --- |
 | Android | [Google Play](https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss) | Requires Android 8.0 or later. |
 | Windows | [Microsoft Store](https://apps.microsoft.com/detail/9NFLC9PST2Q9) | For 64-bit Windows, with automatic updates. A paid download that supports Plain Text Office's open source projects; it is the same app as the free GitHub release. |
-| Windows | [GitHub release 1.0.0](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0) | Version 1.0.0, for 64-bit Windows. Installer. |
+| Windows | [GitHub release 1.2.0](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.2.0) | Version 1.2.0, for 64-bit Windows. Installer. |
 | iOS | [App Store](https://apps.apple.com/app/id6837553488) | Version 1.2.0. Requires iOS 26.4 or later on iPhone or iPad. |
 
 <!-- Verified from: platform/android/app/build.gradle.kts [applicationId, minSdk]; platform/ios/plain RSS.xcodeproj/project.pbxproj [MARKETING_VERSION, IPHONEOS_DEPLOYMENT_TARGET] -->

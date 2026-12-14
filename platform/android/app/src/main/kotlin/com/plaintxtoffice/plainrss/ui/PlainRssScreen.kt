@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -94,6 +95,7 @@ import com.plaintxtoffice.plainrss.domain.ReaderLibrary
 import com.plaintxtoffice.plainrss.domain.ReaderSanitizer
 import com.plaintxtoffice.plainrss.domain.ReaderUrl
 import com.plaintxtoffice.plainrss.domain.YouTubeAddress
+import com.plaintxtoffice.plainrss.model.AppearanceMode
 import com.plaintxtoffice.plainrss.model.Article
 import com.plaintxtoffice.plainrss.model.ArticleOrder
 import com.plaintxtoffice.plainrss.model.DateDisplay
@@ -143,6 +145,7 @@ fun PlainRssScreen(
   onDateDisplayChange: (DateDisplay) -> Unit,
   onShowEmptyFoldersChange: (Boolean) -> Unit,
   onQuietFeedWarningChange: (QuietFeedWarning) -> Unit,
+  onAppearanceChange: (AppearanceMode) -> Unit,
   onRequestImportOpml: () -> Unit,
   onRequestExportOpml: () -> Unit,
   onOpenExternalUrl: (String) -> Unit,
@@ -157,6 +160,7 @@ fun PlainRssScreen(
   var showingSettings by rememberSaveable { mutableStateOf(false) }
   var privacyLinkFailed by rememberSaveable { mutableStateOf(false) }
   var showingFeedback by rememberSaveable { mutableStateOf(false) }
+  var showingAbout by rememberSaveable { mutableStateOf(false) }
   var confirmMarkAllRead by rememberSaveable { mutableStateOf(false) }
   var feedToDelete by remember { mutableStateOf<Feed?>(null) }
   var feedToRename by remember { mutableStateOf<Feed?>(null) }
@@ -209,8 +213,21 @@ fun PlainRssScreen(
       onDateDisplayChange = onDateDisplayChange,
       onShowEmptyFoldersChange = onShowEmptyFoldersChange,
       onQuietFeedWarningChange = onQuietFeedWarningChange,
+      onAppearanceChange = onAppearanceChange,
       onOpenPrivacyPolicy = openPrivacy,
+      onOpenFeedback = { showingFeedback = true },
+      onOpenAbout = { showingAbout = true },
       onDismiss = { showingSettings = false },
+    )
+  }
+
+  if (showingAbout) {
+    val versionText = remember(context) { appVersionText(context) }
+    AboutDialog(
+      versionText = versionText,
+      onOpenUrl = { url -> openInBrowser(context, url) },
+      onOpenFeedback = { showingFeedback = true },
+      onDismiss = { showingAbout = false },
     )
   }
 
@@ -230,7 +247,7 @@ fun PlainRssScreen(
   if (showingFeedback) {
     FeedbackDialog(
       onSendEmail = { kind -> openFeedbackEmail(context, kind) },
-      onOpenContactForm = { openContactForm(context) },
+      onOpenWebForm = { openFeedbackWebForm(context) },
       onOpenPrivacyPolicy = { openPrivacyPolicy(context) },
       onDismiss = { showingFeedback = false },
     )
@@ -770,6 +787,24 @@ private fun FeedsPane(
               Text(stringResource(R.string.action_import_another_app))
             }
           }
+        }
+      }
+
+      item(key = "home_send_feedback") {
+        TextButton(
+          onClick = onOpenFeedback,
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("homeSendFeedbackButton"),
+        ) {
+          Icon(
+            Icons.Default.Email,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(stringResource(R.string.action_send_feedback))
         }
       }
     }
@@ -1746,6 +1781,7 @@ private fun PlainRssScreenCompactPreview() {
       onDateDisplayChange = {},
       onShowEmptyFoldersChange = {},
       onQuietFeedWarningChange = {},
+      onAppearanceChange = {},
       onRequestImportOpml = {},
       onRequestExportOpml = {},
       onOpenExternalUrl = {},

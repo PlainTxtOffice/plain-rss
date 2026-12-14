@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 version: 6.8.2
 product_versions:
   windows: "1.2.0"
@@ -19,11 +19,11 @@ list, and article reader.
 
 This manual describes the current repository implementation. Windows metadata
 reports version **1.2.0**; iOS application metadata reports **1.3.0**, build
-**10**; Android application metadata reports **1.3.0**. Version 1.2.0 is
-available on Google Play and the App Store. Features marked with an iOS or
-Android version need that version or later. Windows 1.0.0 is available as an
-installer and a portable program from the project's GitHub releases. Features
-differ between platforms.
+**11**; Android application metadata reports **1.3.0**, build **9**. Version
+1.2.0 is available on Google Play and the App Store. Features marked with an iOS
+or Android version need that version or later. Windows 1.2.0 is available from
+the Microsoft Store and as an installer from the project's GitHub releases.
+Features differ between platforms.
 
 <!-- Verified from: platform/windows/pyproject.toml; platform/ios/plain RSS.xcodeproj/project.pbxproj; platform/android/app/build.gradle.kts; platform/windows/plain_rss/gui/views/root_window/window.py; platform/ios/plain RSS/ContentView.swift; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt -->
 
@@ -33,7 +33,7 @@ differ between platforms.
 
 | Platform | Requirements and availability |
 | --- | --- |
-| Windows | Version 1.0.0, for 64-bit Windows. Download the installer or the portable program from the [1.0.0 release on GitHub](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0). |
+| Windows | Version 1.2.0, for 64-bit Windows. Get it from the [Microsoft Store](https://apps.microsoft.com/detail/9NFLC9PST2Q9), which keeps it up to date, or download the installer from the [1.2.0 release on GitHub](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.2.0). |
 | iOS | Version 1.2.0 on the [App Store](https://apps.apple.com/app/id6837553488). Requires iOS 26.4 or later on iPhone or iPad. |
 | Android | Version 1.2.0 on [Google Play](https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss). Requires Android 8.0 or later. |
 
@@ -106,8 +106,8 @@ with the device's Home navigation; there is no in-app Quit command.
 | Platform | Main areas and controls |
 | --- | --- |
 | Windows | Choose a collection, folder, or subscription in the sidebar. Search or sort articles in the middle pane and read the selection on the right. Open **Folders** to organize feeds. |
-| iOS | **All Articles**, **Unread**, **Starred**, **Unfiled**, **Podcasts**, **YouTube**, folders, and individual feeds. Use **Add Feed**, **Refresh**, **Folders**, and **More** from the feed list. **More** contains settings, the privacy policy, **Send Feedback**, and OPML actions. |
-| Android | **All Articles**, **Unread**, **Starred**, **Unfiled**, **Podcasts**, **YouTube**, folders, and individual feeds. Use **Folders**, **Refresh**, **Add Feed**, and **More** at the top of the feed list. **More** contains **Import OPML…**, **Settings**, **Privacy Policy**, **Send Feedback**, and **Export OPML…**. Each feed has an options button for moving, renaming, and removing it. |
+| iOS | **All Articles**, **Unread**, **Starred**, **Unfiled**, **Podcasts**, **YouTube**, folders, and individual feeds. Use **Add Feed**, **Refresh**, **Folders**, and **More** from the feed list. On iOS 1.3.0, **More** contains **Import OPML…**, **Settings**, and **Export OPML…**, and **Send Feedback** is in the bottom toolbar; earlier versions also list the privacy policy and **Send Feedback** under **More**. |
+| Android | **All Articles**, **Unread**, **Starred**, **Unfiled**, **Podcasts**, **YouTube**, folders, and individual feeds. Use **Folders**, **Refresh**, **Add Feed**, and **More** at the top of the feed list. **More** contains **Import OPML…**, **Settings**, **Privacy Policy**, **Send Feedback**, and **Export OPML…**. On Android 1.3.0, **Send Feedback** is also at the end of the feed list. Each feed has an options button for moving, renaming, and removing it. |
 
 On Windows, drag the pane dividers to adjust the reading space. On iOS and
 Android, select a feed or filter, then an article; use the navigation controls
@@ -357,7 +357,9 @@ permission. Scripts and other remote content remain blocked.
 Image requests contact external servers, which may receive your IP address and
 image URLs. Feed refreshes also contact publishers. On iOS 1.2.0 and Android
 1.2.0, **More > Privacy Policy** opens the app's privacy policy at
-<https://plaintxtoffice.com/apps/plain-rss/privacy/> in your browser. On
+<https://plaintxtoffice.com/apps/plain-rss/privacy/> in your browser. On iOS
+1.3.0 it is under **Settings > About > Privacy Policy**; Android 1.3.0 has it in
+both places. On
 Android, **Send Feedback** has the same link, and the app shows the address if
 no browser can open it.
 
@@ -413,9 +415,13 @@ Open **More > Settings**. Changes persist automatically; tap **Done** to close.
 | **Article sorting** | Newest first | Newest first, Oldest first, Title, Unread first. |
 | **Feed sorting** | Title | Title, Unread count, Recently refreshed. |
 | **Article dates** | Relative, then date | Relative, then date; Relative; Date; Date and time. |
+| **Appearance** | System | iOS 1.3.0 and Android 1.3.0: System follows the device; Light and Dark keep that look. |
+| **Show empty folders** | On | iOS 1.3.0 and Android 1.3.0: lists folders and groups that hold no feed. Turn it off to hide them. |
 
-The **About** section at the bottom of Settings shows the app's version and
-build number on iOS 1.1.1 and Android 1.1.2.
+On iOS 1.3.0, **Appearance** is the first section of Settings. On iOS 1.3.0 and
+Android 1.3.0, Settings ends with **Send Feedback** and **About**. **About**
+shows the app icon, the version and build number, and links to the website,
+Privacy Policy, Terms of Service, User Manual, and **Send Feedback**.
 
 Dates use the device locale and time zone. Missing dates show **Date
 unavailable** and follow dated articles in chronological sorting.
@@ -656,7 +662,7 @@ backup.
 
 To report a bug or request a feature, email
 [feedback@plaintxtoffice.com](mailto:feedback@plaintxtoffice.com), use the
-contact form at <https://plaintxtoffice.com/contact/>, or open an issue in
+web form at <https://plaintxtoffice.com/feedback/>, or open an issue in
 [GitHub Issues](https://github.com/PlainTxtOffice/plain-rss/issues), since
 PlainRSS is open source.
 
@@ -666,21 +672,21 @@ Each app also has a feedback window:
 
 | Platform | How to open feedback |
 | --- | --- |
-| iOS | Choose **More > Send Feedback**. |
-| Android | Choose **More > Send Feedback**. |
+| iOS | On iOS 1.3.0, choose **Send Feedback** in the feed list's bottom toolbar, or **Send Feedback** in Settings or the About screen. Earlier versions: **More > Send Feedback**. |
+| Android | On Android 1.3.0, choose **Send Feedback** at the end of the feed list, or **Send Feedback** in Settings or the About screen. It is also in **More**. |
 | Windows | Choose **Help > Send Feedback...**, or **Send Feedback…** in Settings or the About window. |
 
-- **Report a bug** and **Request a feature** open a draft in your email app,
+- **Report a Bug** and **Request a Feature** open a draft in your email app,
   addressed to `feedback@plaintxtoffice.com`. The draft already contains the app
-  version and your system version; on iOS and Android it also contains the
-  device model. Your feeds and articles are not added; include a feed address
-  yourself if the problem involves one.
-- **Open contact form** opens <https://plaintxtoffice.com/contact/> in your
-  browser.
+  version and your system version; on iOS it also contains the device model.
+  Your feeds and articles are not added; include a feed address yourself if the
+  problem involves one.
+- **Use the Web Form** opens <https://plaintxtoffice.com/feedback/> in your
+  browser, for when you have no email app.
 
-On Windows the buttons are labelled **Report a Bug**, **Request a
-Feature**, and **Use the Web Form**, which opens
-<https://plaintxtoffice.com/feedback/>. Nothing is sent unless you send it. If
+iOS and Android versions before 1.3.0 label the buttons **Report a bug**,
+**Request a feature**, and **Open contact form**, which opens
+<https://plaintxtoffice.com/contact/>. Nothing is sent unless you send it. If
 there is no email app or no browser, the app shows a message naming the other
 option.
 

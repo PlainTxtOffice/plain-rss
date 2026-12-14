@@ -38,11 +38,15 @@ struct PlainRSSApp: App {
         }
     }()
 
+    @AppStorage(AppearanceChoice.storageKey) private var appearance = AppearanceChoice.system.rawValue
+
     var body: some Scene {
         WindowGroup {
             StorageRecoveryGate(recovery: recovery) {
                 ContentView()
             }
+            // Settings > Appearance: nil follows the device, at launch and on change.
+            .preferredColorScheme(AppearanceChoice(stored: appearance).colorScheme)
         }
     }
 }

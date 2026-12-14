@@ -10,6 +10,7 @@ import com.plaintxtoffice.plainrss.domain.OpmlParser
 import com.plaintxtoffice.plainrss.domain.OpmlWriter
 import com.plaintxtoffice.plainrss.domain.ReaderLibrary
 import com.plaintxtoffice.plainrss.domain.ReaderUrl
+import com.plaintxtoffice.plainrss.model.AppearanceMode
 import com.plaintxtoffice.plainrss.model.Article
 import com.plaintxtoffice.plainrss.model.ArticleOrder
 import com.plaintxtoffice.plainrss.model.DateDisplay
@@ -688,6 +689,10 @@ class ReaderViewModel(
 
   fun setShowEmptyFolders(enabled: Boolean) {
     updatePreferences { it.copy(showEmptyFolders = enabled) }
+  }
+
+  fun setAppearance(appearance: AppearanceMode) {
+    updatePreferences { it.copy(appearance = appearance) }
   }
 
   fun applyRetentionToAllFeeds() {

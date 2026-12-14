@@ -19,8 +19,10 @@ nonisolated enum FeedbackKind {
 nonisolated enum Feedback {
     /// Address that receives bug reports and feature requests.
     static let address = "feedback@plaintxtoffice.com"
-    /// Contact page that receives bug reports, feature requests, and privacy questions.
-    static let contactURL = URL(string: "https://plaintxtoffice.com/contact/")!
+    /// Web form for bug reports and feature requests, for people without an email app.
+    static let webFormURL = URL(string: "https://plaintxtoffice.com/feedback/")!
+    /// The hint shown on the screen, in the owner's wording.
+    static let hint = "For a bug, please include what you did and what happened."
 
     /// Three lines: app version and build, system name and version, then device model.
     static func deviceSummary(
@@ -80,30 +82,33 @@ extension Feedback {
     }
 }
 
-/// Lets the user draft a bug report or feature request email, or open the contact form.
+/// Lets the user draft a bug report or feature request email, or open the web form.
 struct FeedbackView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var errorMessage: String?
+    @State private var mailDraft: MailDraft?
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Text("Found a problem or have an idea? The email draft includes your app version, iOS version and device model. Nothing is sent until you send it.")
-                    Text("For a bug, say what you did, what happened, and the feed address if one is involved.")
+                    Text("Found a problem or have an idea? The email includes only your app version and build, device model, and iOS version. Your feeds and articles are never included.")
+                    Text("Nothing is sent until you send it.")
+                    Text(Feedback.hint)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("feedbackHint")
                 }
                 Section {
-                    Button("Report a bug", systemImage: "ladybug") { sendEmail(.bugReport) }
+                    Button("Report a Bug", systemImage: "ladybug") { sendEmail(.bugReport) }
                         .accessibilityIdentifier("feedbackReportBugButton")
-                    Button("Request a feature", systemImage: "lightbulb") { sendEmail(.featureRequest) }
+                    Button("Request a Feature", systemImage: "lightbulb") { sendEmail(.featureRequest) }
                         .accessibilityIdentifier("feedbackRequestFeatureButton")
-                    Button("Open contact form", systemImage: "safari") {
-                        open(Feedback.contactURL, failure: "The contact form couldn’t be opened. Use Report a bug or Request a feature to write an email instead.")
+                    Button("Use the Web Form", systemImage: "safari") {
+                        open(Feedback.webFormURL, failure: "The web form couldn’t be opened. Use Report a Bug or Request a Feature to write an email instead.")
                     }
-                    .accessibilityIdentifier("feedbackContactFormButton")
+                    .accessibilityIdentifier("feedbackWebFormButton")
                 } footer: {
                     if let errorMessage {
                         Text(errorMessage)
@@ -120,12 +125,23 @@ struct FeedbackView: View {
                         .accessibilityIdentifier("feedbackDone")
                 }
             }
+            .sheet(item: $mailDraft) { draft in
+                MailComposer(draft: draft).ignoresSafeArea()
+            }
         }
     }
 
     private func sendEmail(_ kind: FeedbackKind) {
-        let failure: LocalizedStringResource = "No email app is set up on this device. Use Open contact form instead."
-        guard let url = Feedback.emailURL(kind: kind, deviceSummary: Feedback.currentDeviceSummary()) else {
+        let summary = Feedback.currentDeviceSummary()
+        if MailComposer.canSendMail {
+            mailDraft = MailDraft(
+                subject: Feedback.subject(for: kind),
+                body: Feedback.emailBody(deviceSummary: summary)
+            )
+            return
+        }
+        let failure: LocalizedStringResource = "No email app is set up on this device. Use the Web Form instead."
+        guard let url = Feedback.emailURL(kind: kind, deviceSummary: summary) else {
             errorMessage = String(localized: failure)
             return
         }

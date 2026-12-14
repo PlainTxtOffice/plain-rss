@@ -239,6 +239,14 @@ struct ContentView: View {
         ToolbarItem(placement: .topBarLeading) {
             Button("Folders", systemImage: "folder.badge.gearshape") { showingFolders = true }
         }
+        // Send Feedback stays on the home screen in every build, not only in a menu.
+        ToolbarItem(placement: .bottomBar) {
+            Button { showingFeedback = true } label: {
+                Label("Send Feedback", systemImage: "envelope")
+                    .labelStyle(.titleAndIcon)
+            }
+            .accessibilityIdentifier("sendFeedbackButton")
+        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button {
                 Task { await refreshAllFeeds() }
@@ -267,15 +275,6 @@ struct ContentView: View {
 
                 Button("Settings", systemImage: "gearshape") { showingSettings = true }
                     .accessibilityIdentifier("readerSettingsButton")
-
-                // The full policy lives on plaintxtoffice.com rather than in the app.
-                Link(destination: AppLinks.privacy) {
-                    Label("Privacy Policy", systemImage: "hand.raised")
-                }
-                .accessibilityIdentifier("privacyPolicyButton")
-
-                Button("Send Feedback", systemImage: "envelope") { showingFeedback = true }
-                    .accessibilityIdentifier("sendFeedbackButton")
 
                 Button(action: exportFeeds) {
                     Label("Export OPML…", systemImage: "square.and.arrow.up")

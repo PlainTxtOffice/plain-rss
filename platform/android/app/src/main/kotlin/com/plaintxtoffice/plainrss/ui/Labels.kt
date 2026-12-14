@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import com.plaintxtoffice.plainrss.R
 import com.plaintxtoffice.plainrss.domain.FeedSection
 import com.plaintxtoffice.plainrss.domain.FeedSections
+import com.plaintxtoffice.plainrss.model.AppearanceMode
 import com.plaintxtoffice.plainrss.model.ArticleOrder
 import com.plaintxtoffice.plainrss.model.DateDisplay
 import com.plaintxtoffice.plainrss.model.Feed
@@ -46,6 +47,17 @@ fun DateDisplay.displayLabel(): String = stringResource(
     DateDisplay.RELATIVE -> R.string.date_display_relative
     DateDisplay.DATE -> R.string.date_display_date
     DateDisplay.DATE_TIME -> R.string.date_display_date_time
+  },
+)
+
+/** Localized Settings label for an appearance choice. */
+@Composable
+@ReadOnlyComposable
+fun AppearanceMode.displayLabel(): String = stringResource(
+  when (this) {
+    AppearanceMode.SYSTEM -> R.string.appearance_system
+    AppearanceMode.LIGHT -> R.string.appearance_light
+    AppearanceMode.DARK -> R.string.appearance_dark
   },
 )
 

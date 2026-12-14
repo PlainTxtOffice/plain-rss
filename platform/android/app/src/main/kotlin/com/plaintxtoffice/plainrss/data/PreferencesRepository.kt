@@ -3,6 +3,7 @@ package com.plaintxtoffice.plainrss.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.plaintxtoffice.plainrss.model.AppearanceMode
 import com.plaintxtoffice.plainrss.model.ArticleOrder
 import com.plaintxtoffice.plainrss.model.DateDisplay
 import com.plaintxtoffice.plainrss.model.FeedOrder
@@ -44,6 +45,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
     )
 
     val showEmptyFolders = prefs.getBoolean(KEY_SHOW_EMPTY_FOLDERS, true)
+    val appearance = AppearanceMode.fromStoredValue(prefs.getString(KEY_APPEARANCE, null))
 
     return ReaderPreferences(
       articleRetention = validRetention,
@@ -55,6 +57,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
       collapsedFolders = collapsedFolders,
       quietFeedWarning = quietFeedWarning,
       showEmptyFolders = showEmptyFolders,
+      appearance = appearance,
     )
   }
 
@@ -70,6 +73,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
           .putStringSet(KEY_COLLAPSED_FOLDERS, preferences.collapsedFolders.toSet())
           .putString(KEY_QUIET_FEED_WARNING, preferences.quietFeedWarning.name)
           .putBoolean(KEY_SHOW_EMPTY_FOLDERS, preferences.showEmptyFolders)
+          .putString(KEY_APPEARANCE, preferences.appearance.name)
       }
   }
 
@@ -84,6 +88,7 @@ class SharedPreferencesRepository(context: Context) : PreferencesRepository {
     private const val KEY_COLLAPSED_FOLDERS = "collapsedFolders"
     private const val KEY_SHOW_EMPTY_FOLDERS = "showEmptyFolders"
     private const val KEY_QUIET_FEED_WARNING = "quietFeedWarning"
+    private const val KEY_APPEARANCE = "appearance"
   }
 }
 

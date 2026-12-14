@@ -42,10 +42,58 @@ nonisolated enum AppVersion {
     }
 }
 
-/// Pages on plaintxtoffice.com that hold the explanations too long for a phone screen.
+/// Pages on plaintxtoffice.com and GitHub that the About screen and Settings open.
 nonisolated enum AppLinks {
+    /// The app's page on plaintxtoffice.com.
+    static let website = URL(string: "https://plaintxtoffice.com/apps/plain-rss/")!
     /// The app's own privacy policy, which replaces the privacy text the app used to carry.
     static let privacy = URL(string: "https://plaintxtoffice.com/apps/plain-rss/privacy/")!
+    /// The app's own Terms of Service.
+    static let terms = URL(string: "https://plaintxtoffice.com/apps/plain-rss/terms/")!
+    /// The user manual on GitHub.
+    static let userManual = URL(string: "https://github.com/PlainTxtOffice/plain-rss/blob/main/docs/USER_MANUAL.md")!
+}
+
+/// The Appearance setting: follow the device, or always light or always dark.
+nonisolated enum AppearanceChoice: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    /// The `UserDefaults` key the setting is saved under.
+    static let storageKey = "appearance"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return String(localized: "System")
+        case .light: return String(localized: "Light")
+        case .dark: return String(localized: "Dark")
+        }
+    }
+
+    /// The scheme for `.preferredColorScheme(_:)`; `nil` follows the device.
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    /// Reads a saved value; anything unknown or missing means System.
+    init(stored: String?) {
+        self = stored.flatMap(AppearanceChoice.init(rawValue:)) ?? .system
+    }
+
+    /// The choice saved in `defaults`, or System when none is saved.
+    static func saved(in defaults: UserDefaults) -> AppearanceChoice {
+        AppearanceChoice(stored: defaults.string(forKey: storageKey))
+    }
+
+    /// Saves this choice where `@AppStorage(AppearanceChoice.storageKey)` reads it.
+    func save(to defaults: UserDefaults) {
+        defaults.set(rawValue, forKey: Self.storageKey)
+    }
 }
 
 /// Feed responses have validators stored in SwiftData, but no reusable HTTP cache.
@@ -160,11 +208,21 @@ struct ReaderSettingsView: View {
     @AppStorage("refreshOnOpen") private var refreshOnOpen = true
     @AppStorage("quietFeedDays") private var quietFeedDays = QuietFeedWarning.defaultDays
     @AppStorage("showEmptyFolders") private var showEmptyFolders = true
+    @AppStorage(AppearanceChoice.storageKey) private var appearance = AppearanceChoice.system.rawValue
     @State private var confirmRetention = false
+    @State private var showingFeedback = false
     @State private var error: String?
     var body: some View {
         NavigationStack {
             Form {
+                Section("Appearance") {
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(AppearanceChoice.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityIdentifier("appearancePicker")
+                }
                 Section {
                     Picker("Articles per feed", selection: $retention) {
                         ForEach([50, 100, 200, 500, 1000], id: \.self) { Text("\($0)").tag($0) }
@@ -204,12 +262,19 @@ struct ReaderSettingsView: View {
                 } header: { Text("Storage") } footer: {
                     Text("Your feeds and articles stay on this device and can be read offline. Images are never saved.")
                 }
-                Section("About") {
-                    LabeledContent("Version", value: AppVersion.current)
-                        .accessibilityIdentifier("appVersionRow")
+                Section {
+                    Button("Send Feedback", systemImage: "envelope") { showingFeedback = true }
+                        .accessibilityIdentifier("settingsSendFeedbackRow")
+                    NavigationLink {
+                        AboutView()
+                    } label: {
+                        Label("About", systemImage: "info.circle")
+                    }
+                    .accessibilityIdentifier("settingsAboutRow")
                 }
             }
             .navigationTitle("Settings")
+            .sheet(isPresented: $showingFeedback) { FeedbackView() }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .confirmationDialog("Apply the \(retention)-article limit to every feed?", isPresented: $confirmRetention, titleVisibility: .visible) {
                 Button("Delete excess unstarred articles", role: .destructive) {

@@ -59,6 +59,10 @@ final class ReadStateUITests: XCTestCase {
             showSidebar()
         }
         entry.tap()
+        // A tap made while the feed list and its bottom toolbar are still sliding back in can be missed.
+        if !app.navigationBars[name].waitForExistence(timeout: 3) {
+            entry.tap()
+        }
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 5))
     }

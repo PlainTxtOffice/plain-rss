@@ -96,19 +96,28 @@ final class AppReviewWalkthroughUITests: XCTestCase {
         pause(4)
         app.swipeUp()
         pause(3)
-        app.buttons["Done"].firstMatch.tap()
-        pause(2)
 
-        // The privacy policy opens on plaintxtoffice.com in Safari; the walkthrough then returns to the app.
-        openFromMore("privacyPolicyButton")
+        // Settings > About holds the app's links; the privacy policy opens on plaintxtoffice.com in Safari.
+        let about = app.buttons["settingsAboutRow"].firstMatch
+        XCTAssertTrue(about.waitForExistence(timeout: 5))
+        about.tap()
+        XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 5))
+        pause(4)
+        app.descendants(matching: .any)["aboutPrivacyRow"].firstMatch.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10))
         pause(5)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         pause(2)
+        goBack()
+        app.buttons["Done"].firstMatch.tap()
+        pause(2)
 
-        openFromMore("sendFeedbackButton")
+        // Send Feedback is a button at the bottom of the feed list.
+        let feedback = app.buttons["sendFeedbackButton"].firstMatch
+        XCTAssertTrue(feedback.waitForExistence(timeout: 5))
+        feedback.tap()
         XCTAssertTrue(app.buttons["feedbackDone"].waitForExistence(timeout: 5))
         pause(5)
         app.buttons["feedbackDone"].tap()

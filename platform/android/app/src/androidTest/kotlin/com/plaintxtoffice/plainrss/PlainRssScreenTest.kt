@@ -17,6 +17,7 @@ import com.plaintxtoffice.plainrss.model.Feed
 import com.plaintxtoffice.plainrss.model.QuietFeedWarning
 import com.plaintxtoffice.plainrss.model.ReaderPreferences
 import com.plaintxtoffice.plainrss.network.ReaderImageFetcher
+import com.plaintxtoffice.plainrss.ui.AboutDialog
 import com.plaintxtoffice.plainrss.ui.FeedbackDialog
 import com.plaintxtoffice.plainrss.ui.FeedbackKind
 import com.plaintxtoffice.plainrss.ui.PRIVACY_URL
@@ -66,6 +67,7 @@ class PlainRssScreenTest {
           onDateDisplayChange = {},
           onShowEmptyFoldersChange = {},
           onQuietFeedWarningChange = {},
+          onAppearanceChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
           onOpenExternalUrl = {},
@@ -127,6 +129,7 @@ class PlainRssScreenTest {
           onDateDisplayChange = {},
           onShowEmptyFoldersChange = {},
           onQuietFeedWarningChange = {},
+          onAppearanceChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
           onOpenExternalUrl = {},
@@ -206,6 +209,7 @@ class PlainRssScreenTest {
           onDateDisplayChange = {},
           onShowEmptyFoldersChange = {},
           onQuietFeedWarningChange = {},
+          onAppearanceChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
           onOpenExternalUrl = {},
@@ -304,6 +308,7 @@ class PlainRssScreenTest {
           onDateDisplayChange = {},
           onShowEmptyFoldersChange = {},
           onQuietFeedWarningChange = {},
+          onAppearanceChange = {},
           onRequestImportOpml = {},
           onRequestExportOpml = {},
           onOpenExternalUrl = {},
@@ -322,6 +327,44 @@ class PlainRssScreenTest {
   }
 
   @Test
+  fun aboutDialog_showsVersionAndOpensEachLink() {
+    val openedUrls = mutableListOf<String>()
+    var browserAvailable = true
+    var feedbackRequests = 0
+    composeTestRule.setContent {
+      PlainRssTheme {
+        AboutDialog(
+          versionText = "1.3.0 (9)",
+          onOpenUrl = { url ->
+            openedUrls += url
+            browserAvailable
+          },
+          onOpenFeedback = { feedbackRequests++ },
+          onDismiss = {},
+          copyrightYear = 2026,
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("PlainRSS").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Version 1.3.0 (9)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("© 2026 Plain Text Office LLC").assertIsDisplayed()
+    for (row in listOf("WEBSITE", "PRIVACY_POLICY", "TERMS_OF_SERVICE", "USER_MANUAL")) {
+      composeTestRule.onNodeWithTag("aboutRow_$row").performClick()
+    }
+    assertEquals(4, openedUrls.size)
+    assertEquals("https://plaintxtoffice.com/apps/plain-rss/terms/", openedUrls[2])
+    composeTestRule.onNodeWithTag("aboutLinkError").assertDoesNotExist()
+
+    composeTestRule.onNodeWithTag("aboutRow_SEND_FEEDBACK").performClick()
+    assertEquals(1, feedbackRequests)
+
+    browserAvailable = false
+    composeTestRule.onNodeWithTag("aboutRow_WEBSITE").performClick()
+    composeTestRule.onNodeWithTag("aboutLinkError").assertIsDisplayed()
+  }
+
+  @Test
   fun feedbackDialog_draftsEmailByKindAndReportsMissingApps() {
     val emailKinds = mutableListOf<FeedbackKind>()
     var emailAvailable = true
@@ -333,7 +376,7 @@ class PlainRssScreenTest {
             emailKinds += kind
             emailAvailable
           },
-          onOpenContactForm = { false },
+          onOpenWebForm = { false },
           onOpenPrivacyPolicy = {
             privacyRequests++
             false
@@ -351,10 +394,10 @@ class PlainRssScreenTest {
     emailAvailable = false
     composeTestRule.onNodeWithTag("feedbackReportBugButton").performClick()
     composeTestRule
-      .onNodeWithText("No email app is available on this device. Use Open contact form instead.")
+      .onNodeWithText("No email app is available on this device. Use the Web Form instead.")
       .assertIsDisplayed()
 
-    composeTestRule.onNodeWithTag("feedbackContactFormButton").performClick()
+    composeTestRule.onNodeWithTag("feedbackWebFormButton").performClick()
     composeTestRule.onNodeWithTag("feedbackError").assertIsDisplayed()
 
     composeTestRule.onNodeWithTag("feedbackPrivacyPolicyButton").performClick()
@@ -424,6 +467,7 @@ class PlainRssScreenTest {
           onFeedOrderChange = {},
           onDateDisplayChange = {},
           onShowEmptyFoldersChange = {},
+          onAppearanceChange = {},
           onQuietFeedWarningChange = { warning ->
             currentState =
               currentState.copy(

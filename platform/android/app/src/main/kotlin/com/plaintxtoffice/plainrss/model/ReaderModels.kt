@@ -141,6 +141,29 @@ enum class QuietFeedWarning(val days: Int) {
 }
 
 /**
+ * The app's color scheme: [SYSTEM] follows the device, [LIGHT] and [DARK] fix it.
+ */
+enum class AppearanceMode {
+  SYSTEM,
+  LIGHT,
+  DARK,
+  ;
+
+  /** Whether to draw dark colors, given whether the device itself is in dark mode. */
+  fun useDarkTheme(systemInDarkTheme: Boolean): Boolean = when (this) {
+    SYSTEM -> systemInDarkTheme
+    LIGHT -> false
+    DARK -> true
+  }
+
+  companion object {
+    /** Returns the entry for a persisted [value], or [SYSTEM]. */
+    fun fromStoredValue(value: String?): AppearanceMode =
+      entries.firstOrNull { it.name == value } ?: SYSTEM
+  }
+}
+
+/**
  * User-configurable reader preferences.
  */
 data class ReaderPreferences(
@@ -158,6 +181,8 @@ data class ReaderPreferences(
   val quietFeedWarning: QuietFeedWarning = QuietFeedWarning.THREE_MONTHS,
   /** Whether the feed list shows folders and built-in groups that hold no feed. */
   val showEmptyFolders: Boolean = true,
+  /** Light, dark, or following the device. */
+  val appearance: AppearanceMode = AppearanceMode.SYSTEM,
 ) {
   companion object {
     const val UNFILED_FOLDER_ID = "unfiled"

@@ -1,6 +1,8 @@
 package com.plaintxtoffice.plainrss
 
+import com.plaintxtoffice.plainrss.ui.AboutLink
 import com.plaintxtoffice.plainrss.ui.FEEDBACK_ADDRESS
+import com.plaintxtoffice.plainrss.ui.FEEDBACK_WEB_FORM_URL
 import com.plaintxtoffice.plainrss.ui.feedbackEmailBody
 import com.plaintxtoffice.plainrss.ui.formatAppVersion
 import com.plaintxtoffice.plainrss.ui.formatDeviceSummary
@@ -15,8 +17,6 @@ class FeedbackTest {
     versionCode = 1L,
     androidRelease = "16",
     sdkInt = 36,
-    manufacturer = "Google",
-    model = "Pixel 9",
   )
 
   @Test
@@ -25,8 +25,28 @@ class FeedbackTest {
   }
 
   @Test
-  fun formatDeviceSummary_listsAppAndroidAndDevice() {
-    assertEquals("PlainRSS 1.0.0 (1)\nAndroid 16 (API 36)\nGoogle Pixel 9", summary)
+  fun formatDeviceSummary_listsOnlyAppVersionAndroidVersionAndApiLevel() {
+    assertEquals("PlainRSS 1.0.0 (1)\nAndroid 16 (API 36)", summary)
+  }
+
+  @Test
+  fun aboutLinks_openTheAppPagesInOrder() {
+    assertEquals(
+      listOf(
+        "https://plaintxtoffice.com/apps/plain-rss/",
+        "https://plaintxtoffice.com/apps/plain-rss/privacy/",
+        "https://plaintxtoffice.com/apps/plain-rss/terms/",
+        "https://github.com/PlainTxtOffice/plain-rss/blob/main/docs/USER_MANUAL.md",
+        null,
+      ),
+      AboutLink.entries.map { it.url },
+    )
+    assertEquals(AboutLink.SEND_FEEDBACK, AboutLink.entries.last())
+  }
+
+  @Test
+  fun webForm_isTheFeedbackPageNotTheContactPage() {
+    assertEquals("https://plaintxtoffice.com/feedback/", FEEDBACK_WEB_FORM_URL)
   }
 
   @Test

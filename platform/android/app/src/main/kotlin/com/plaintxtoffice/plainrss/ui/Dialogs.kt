@@ -26,6 +26,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.plaintxtoffice.plainrss.R
+import com.plaintxtoffice.plainrss.model.AppearanceMode
 import com.plaintxtoffice.plainrss.model.ArticleOrder
 import com.plaintxtoffice.plainrss.model.DateDisplay
 import com.plaintxtoffice.plainrss.model.FeedFolder
@@ -294,8 +297,9 @@ fun FolderManagerDialog(
 }
 
 /**
- * Dialog for configuring reader retention, auto-refresh, the quiet-feed warning, and
- * sorting/date display preferences. [onOpenPrivacyPolicy] opens the privacy policy page.
+ * Dialog for configuring reader retention, auto-refresh, the quiet-feed warning, appearance, and
+ * sorting/date display preferences. [onOpenPrivacyPolicy] opens the privacy policy page;
+ * [onOpenFeedback] and [onOpenAbout] open the feedback and About screens from the last two rows.
  */
 @Composable
 fun SettingsDialog(
@@ -309,12 +313,13 @@ fun SettingsDialog(
   onDateDisplayChange: (DateDisplay) -> Unit,
   onShowEmptyFoldersChange: (Boolean) -> Unit,
   onQuietFeedWarningChange: (QuietFeedWarning) -> Unit,
+  onAppearanceChange: (AppearanceMode) -> Unit,
   onOpenPrivacyPolicy: () -> Unit,
+  onOpenFeedback: () -> Unit,
+  onOpenAbout: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   var confirmApplyRetention by remember { mutableStateOf(false) }
-  val context = LocalContext.current
-  val versionText = remember(context) { appVersionText(context) }
 
   if (confirmApplyRetention) {
     AlertDialog(
@@ -438,6 +443,10 @@ fun SettingsDialog(
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.SemiBold,
         )
+        AppearanceSelector(
+          selected = preferences.appearance,
+          onSelect = onAppearanceChange,
+        )
         DropdownSelector(
           label = stringResource(R.string.settings_article_sorting),
           selectedLabel = preferences.articleOrder.displayLabel(),
@@ -507,16 +516,28 @@ fun SettingsDialog(
 
         HorizontalDivider()
 
-        Text(
-          text = stringResource(R.string.settings_about_heading),
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-          text = stringResource(R.string.settings_version, versionText),
-          style = MaterialTheme.typography.bodyMedium,
-          modifier = Modifier.testTag("appVersionText"),
-        )
+        TextButton(
+          onClick = onOpenFeedback,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settingsSendFeedbackRow"),
+        ) {
+          Text(
+            text = stringResource(R.string.action_send_feedback),
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+        TextButton(
+          onClick = onOpenAbout,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settingsAboutRow"),
+        ) {
+          Text(
+            text = stringResource(R.string.action_about),
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
       }
     },
     confirmButton = {
@@ -525,6 +546,38 @@ fun SettingsDialog(
       }
     },
   )
+}
+
+/** Appearance choice shown as one row of three segments: System, Light, and Dark. */
+@Composable
+private fun AppearanceSelector(
+  selected: AppearanceMode,
+  onSelect: (AppearanceMode) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(
+      text = stringResource(R.string.settings_appearance),
+      style = MaterialTheme.typography.bodyMedium,
+    )
+    SingleChoiceSegmentedButtonRow(
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("appearanceSelector"),
+    ) {
+      val modes = AppearanceMode.entries
+      modes.forEachIndexed { index, mode ->
+        SegmentedButton(
+          selected = mode == selected,
+          onClick = { onSelect(mode) },
+          shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+          modifier = Modifier.testTag("appearance_${mode.name}"),
+        ) {
+          Text(mode.displayLabel())
+        }
+      }
+    }
+  }
 }
 
 @Composable
@@ -573,16 +626,16 @@ private fun <T> DropdownSelector(
 private enum class FeedbackError { NO_EMAIL_APP, NO_BROWSER, NO_BROWSER_FOR_PRIVACY }
 
 /**
- * Feedback dialog offering an email draft for a bug report or feature request, the contact form,
- * and the privacy policy page.
+ * Feedback dialog offering an email draft for a bug report or feature request, the web form for
+ * people without an email app, and the privacy policy page.
  *
- * [onSendEmail], [onOpenContactForm] and [onOpenPrivacyPolicy] return false when nothing on the
+ * [onSendEmail], [onOpenWebForm] and [onOpenPrivacyPolicy] return false when nothing on the
  * device can handle the request; the dialog then shows an error line.
  */
 @Composable
 fun FeedbackDialog(
   onSendEmail: (FeedbackKind) -> Boolean,
-  onOpenContactForm: () -> Boolean,
+  onOpenWebForm: () -> Boolean,
   onOpenPrivacyPolicy: () -> Boolean,
   onDismiss: () -> Unit,
 ) {
@@ -629,12 +682,19 @@ fun FeedbackDialog(
           Text(stringResource(R.string.action_request_feature))
         }
         TextButton(
-          onClick = { error = if (onOpenContactForm()) null else FeedbackError.NO_BROWSER },
+          onClick = { error = if (onOpenWebForm()) null else FeedbackError.NO_BROWSER },
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("feedbackContactFormButton"),
+            .testTag("feedbackWebFormButton"),
         ) {
-          Text(stringResource(R.string.action_open_contact_form))
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.action_use_web_form))
+            Text(
+              text = stringResource(R.string.feedback_web_form_note),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
         TextButton(
           onClick = {

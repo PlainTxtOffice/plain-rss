@@ -13,11 +13,21 @@ import com.plaintxtoffice.plainrss.R
 /** Address that receives bug reports and feature requests. */
 const val FEEDBACK_ADDRESS = "feedback@plaintxtoffice.com"
 
-/** Contact page that receives bug reports, feature requests, and privacy questions. */
-const val CONTACT_URL = "https://plaintxtoffice.com/contact/"
+/** Web form for bug reports and feature requests, for people without an email app. */
+const val FEEDBACK_WEB_FORM_URL = "https://plaintxtoffice.com/feedback/"
+
+/** The app's page on plaintxtoffice.com. */
+const val WEBSITE_URL = "https://plaintxtoffice.com/apps/plain-rss/"
 
 /** The app's privacy policy page, the address the Play listing gives. */
 const val PRIVACY_URL = "https://plaintxtoffice.com/apps/plain-rss/privacy/"
+
+/** The app's Terms of Service page. */
+const val TERMS_URL = "https://plaintxtoffice.com/apps/plain-rss/terms/"
+
+/** The user manual on GitHub. */
+const val USER_MANUAL_URL =
+  "https://github.com/PlainTxtOffice/plain-rss/blob/main/docs/USER_MANUAL.md"
 
 /** Kind of feedback a drafted email is about. */
 enum class FeedbackKind {
@@ -46,13 +56,14 @@ fun openFeedbackEmail(context: Context, kind: FeedbackKind): Boolean {
   return start(context, intent)
 }
 
-/** Opens [CONTACT_URL] in the browser. Returns false when no browser is available. */
-fun openContactForm(context: Context): Boolean = openInBrowser(context, CONTACT_URL)
+/** Opens [FEEDBACK_WEB_FORM_URL] in the browser. Returns false when no browser is available. */
+fun openFeedbackWebForm(context: Context): Boolean = openInBrowser(context, FEEDBACK_WEB_FORM_URL)
 
 /** Opens [PRIVACY_URL] in the browser. Returns false when no browser is available. */
 fun openPrivacyPolicy(context: Context): Boolean = openInBrowser(context, PRIVACY_URL)
 
-private fun openInBrowser(context: Context, url: String): Boolean =
+/** Opens [url] in the browser. Returns false when no browser is available. */
+fun openInBrowser(context: Context, url: String): Boolean =
   start(context, Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
 
 private fun packageInfo(context: Context): PackageInfo =
@@ -65,7 +76,7 @@ private fun packageInfo(context: Context): PackageInfo =
     context.packageManager.getPackageInfo(context.packageName, 0)
   }
 
-/** The app's version as shown in Settings, such as "1.1.2 (4)". */
+/** The app's version as shown on the About screen, such as "1.1.2 (4)". */
 fun appVersionText(context: Context): String {
   val info = packageInfo(context)
   return formatAppVersion(info.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(info))
@@ -74,7 +85,10 @@ fun appVersionText(context: Context): String {
 /** Pure formatter behind [appVersionText]. */
 fun formatAppVersion(versionName: String, versionCode: Long): String = "$versionName ($versionCode)"
 
-/** App and device facts that help reproduce a report. Never includes feeds or articles. */
+/**
+ * App and system facts that help reproduce a report: the app version, Android version and API
+ * level only. Never includes feeds, articles, settings or the device model.
+ */
 fun deviceSummary(context: Context): String {
   val info = packageInfo(context)
   return formatDeviceSummary(
@@ -83,27 +97,19 @@ fun deviceSummary(context: Context): String {
     versionCode = PackageInfoCompat.getLongVersionCode(info),
     androidRelease = Build.VERSION.RELEASE.orEmpty(),
     sdkInt = Build.VERSION.SDK_INT,
-    manufacturer = Build.MANUFACTURER.orEmpty(),
-    model = Build.MODEL.orEmpty(),
   )
 }
 
-/**
- * Formats the device summary as three lines: app version name and code, Android release and API
- * level, then manufacturer and model.
- */
+/** Formats the summary as two lines: app version name and code, then Android release and API level. */
 fun formatDeviceSummary(
   appName: String,
   versionName: String,
   versionCode: Long,
   androidRelease: String,
   sdkInt: Int,
-  manufacturer: String,
-  model: String,
 ): String = buildString {
   append(appName).append(' ').append(versionName).append(" (").append(versionCode).append(")\n")
-  append("Android ").append(androidRelease).append(" (API ").append(sdkInt).append(")\n")
-  append(manufacturer).append(' ').append(model)
+  append("Android ").append(androidRelease).append(" (API ").append(sdkInt).append(')')
 }
 
 /** Draft body: blank lines for the user's message, ending with [deviceSummary]. */
