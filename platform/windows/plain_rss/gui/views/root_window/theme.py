@@ -25,6 +25,12 @@ class SidebarColors:
     # The dot of a feed with nothing unread.
     quiet_dot: str
     add_button_focus: str
+    # The text of a button that can't be used right now, such as Load
+    # images when an article has none; dimmer, but still readable.
+    disabled_text: str
+    # The YouTube and Podcasts group icons, always in their own colors.
+    youtube_icon: str
+    podcast_icon: str
 
 
 DARK = SidebarColors(
@@ -38,6 +44,9 @@ DARK = SidebarColors(
     accent="#f39a55",
     quiet_dot="#6f6d6a",
     add_button_focus="#ffffff",
+    disabled_text="#a3a3a3",
+    youtube_icon="#ff6b6b",
+    podcast_icon="#c39bff",
 )
 
 # Text colors keep a contrast of at least 4.5 to 1 on the light background.
@@ -52,6 +61,9 @@ LIGHT = SidebarColors(
     accent="#d9772e",
     quiet_dot="#a9a7a3",
     add_button_focus="#1f1f22",
+    disabled_text="#6b6b6b",
+    youtube_icon="#c4161c",
+    podcast_icon="#7a3cc4",
 )
 
 
@@ -75,6 +87,7 @@ def sidebar_style(colors: SidebarColors) -> str:
     """Return the style sheet rules for the sidebar panel and its rows."""
     return f"""
 QFrame#rail {{ background: {colors.background}; border-radius: 10px; }}
+QToolButton:disabled {{ color: {colors.disabled_text}; }}
 QLabel#brand {{ color: {colors.text}; font-size: 20px; font-weight: 650; }}
 QListWidget#navigation {{
     background: transparent;
@@ -103,3 +116,19 @@ QListWidget#navigation::item:focus {{
 }}
 QPushButton#subscribe:focus {{ border: 2px solid {colors.add_button_focus}; }}
 """
+
+
+def apply_appearance(appearance: str) -> None:
+    """Show the app light, dark, or in the Windows mode ("system").
+
+    The window recolors itself when the scheme changes, so this is the only
+    call a settings change needs.
+    """
+    application = QGuiApplication.instance()
+    if not isinstance(application, QGuiApplication):
+        return
+    scheme = {
+        "light": Qt.ColorScheme.Light,
+        "dark": Qt.ColorScheme.Dark,
+    }.get(appearance, Qt.ColorScheme.Unknown)
+    application.styleHints().setColorScheme(scheme)

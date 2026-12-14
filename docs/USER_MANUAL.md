@@ -2,7 +2,7 @@
 last_updated: 2026-12-13
 version: 6.8.2
 product_versions:
-  windows: "1.1.2"
+  windows: "1.2.0"
   ios: "1.3.0"
   android: "1.3.0"
 generated_from: "dev-docs/specs/USER_MANUAL_SPEC.instructions.md"
@@ -18,7 +18,7 @@ and previews. iOS and Android use a feed list, article
 list, and article reader.
 
 This manual describes the current repository implementation. Windows metadata
-reports version **1.1.2**; iOS application metadata reports **1.3.0**, build
+reports version **1.2.0**; iOS application metadata reports **1.3.0**, build
 **10**; Android application metadata reports **1.3.0**. Version 1.2.0 is
 available on Google Play and the App Store. Features marked with an iOS or
 Android version need that version or later. Windows 1.0.0 is available as an
@@ -41,17 +41,12 @@ Install the Android app from Google Play or the iOS app from the App Store;
 neither needs an account or further setup. Once an installed copy is
 available, follow the tasks below.
 
-The Windows app comes in two forms, and both hold the same app:
-
-| Form | File | What it does |
-| --- | --- | --- |
-| Installer | `plain-rss-setup.exe` | Installs PlainRSS for every user of the PC and adds a Start menu shortcut. Windows asks for administrator approval. A newer installer replaces the older version and keeps your library. |
-| Portable | `plain-rss-<version>-portable.zip` | Runs without installing. Unzip it and open `PlainRSS.exe` in the unzipped folder. It keeps your library in a `plain-rss-data` folder beside `PlainRSS.exe`, so the whole folder can sit on a USB drive. Release 1.0.0 offered `plain-rss-portable.exe` instead. |
-
-The two forms keep separate libraries; see
-[Locate Windows files](#locate-windows-files). Use OPML export and import to
-move subscriptions from one to the other. Both forms are signed by Plain Text
-Office LLC, and the release lists their SHA-256 checksums in `SHA256SUMS.txt`.
+On Windows, get PlainRSS from the Microsoft Store, which installs it and keeps
+it up to date, or download `plain-rss-setup.exe` from GitHub. The installer
+installs PlainRSS for every user of the PC and adds a Start menu shortcut.
+Windows asks for administrator approval. A newer installer replaces the older
+version and keeps your library. The installer is signed by Plain Text Office
+LLC, and the release lists its SHA-256 checksum in `SHA256SUMS.txt`.
 
 <!-- Verified from: platform/windows/pyproject.toml; platform/windows/scripts/advanced_installer/build-installer.ps1; platform/windows/scripts/advanced_installer/README.md; platform/windows/plain_rss/config/path_handler.py [resolve_storage]; platform/windows/scripts/nuitka/README.md; platform/ios/plain RSS.xcodeproj/project.pbxproj; platform/android/app/build.gradle.kts [applicationId, minSdk]; gh release list [v1.0.0] -->
 
@@ -74,13 +69,12 @@ implemented feed-adding workflow.
 
 ### Start on Windows
 
-Open **PlainRSS** from the Start menu after installing, or double-click
-`PlainRSS.exe` in the unzipped portable folder. The window opens your saved
-library. By default it checks feeds on opening or returning, with 15 minutes
-between automatic checks. Choose **File > Quit** or close the window to exit. If
-a refresh is active, the app finishes stopping it before closing.
+Open **PlainRSS** from the Start menu after installing. The window opens your
+saved library. By default it checks feeds on opening or returning, with 15
+minutes between automatic checks. Choose **File > Quit** or close the window to
+exit. If a refresh is active, the app finishes stopping it before closing.
 
-<!-- Verified from: platform/windows/plain_rss/main.py; platform/windows/plain_rss/gui/app.py; platform/windows/plain_rss/gui/views/root_window/window.py [closeEvent]; dev-docs/APPS.md (plaintxtoffice_manager) [Store Status, Windows: Code]; gh release list (no releases) -->
+<!-- Verified from: platform/windows/plain_rss/main.py; platform/windows/plain_rss/gui/app.py; platform/windows/plain_rss/gui/views/root_window/window.py [closeEvent] -->
 
 ### Start on iOS
 
@@ -135,6 +129,29 @@ to return.
    subscriptions are rejected.
 
 <!-- Verified from: platform/windows/plain_rss/gui/views/root_window/window.py [_add_feed]; platform/windows/plain_rss/gui/events/subscription_refresh.py [_merge]; platform/windows/plain_rss/domains/feeds/addresses.py; platform/windows/plain_rss/domains/feeds/rss.py [FeedFetcher] -->
+
+#### Add a podcast or YouTube channel on Windows
+
+PlainRSS files podcasts under **Podcasts** and YouTube channels and playlists
+under **YouTube** by itself, so you add them like any other feed.
+
+1. Copy the address:
+   - For a podcast, copy its RSS feed address from the podcast's website or
+     directory listing (often labelled **RSS**).
+   - For YouTube, copy the channel's address, such as
+     `youtube.com/@name` or `youtube.com/channel/…`, or a playlist's
+     `youtube.com/playlist?list=…` address.
+1. Choose **Add feed** in the sidebar.
+1. Paste the address and accept the dialog.
+
+The new subscription opens. A podcast appears under **Podcasts** once
+PlainRSS sees audio episodes in it, and a channel or playlist appears under
+**YouTube**. If a podcast lands in **Unfiled**, its feed has no audio
+episodes, which usually means you copied the show's web page instead of its
+RSS feed. To keep either kind in one of your folders, see
+[Organize Windows feeds](#organize-windows-feeds).
+
+<!-- Verified from: platform/windows/plain_rss/domains/feeds/addresses.py [subscription_address, is_youtube_feed]; platform/windows/plain_rss/domains/feeds/rss.py [FeedFetcher.fetch_new]; platform/windows/plain_rss/domains/library/sections.py [built_in]; checked 2026-12-13 that youtube.com/@AndroidDevelopers resolves to its channel feed -->
 
 #### Add an iOS or Android subscription
 
@@ -223,13 +240,15 @@ current search results.
 
 ### Organize Windows feeds
 
-On Windows 1.1.2, the sidebar follows the Windows light or dark mode and
-changes as soon as you switch it.
-
 Choose **Folders > New folder…** to create a folder. Select a subscription and
 choose **Feeds > Move to folder…** or **Rename feed…**. To rename or remove a
 folder, select it in the sidebar and use **Folders**. Removing a folder moves
 its feeds to **Unfiled** and keeps their articles.
+
+You can also drag a subscription in the sidebar onto a folder, or onto a feed
+in that folder, to move it there. The folder is highlighted when the feed can
+go there. Drag a feed onto **Unfiled**, **Podcasts**, or **YouTube** to take it
+out of your folders; each group takes only feeds of its own kind.
 
 On Windows 1.1.0, podcasts and YouTube subscriptions have their own groups in
 the sidebar, after **Unfiled**. All three groups come before your own
@@ -248,10 +267,11 @@ already named **Podcasts** or **YouTube** lists those feeds instead of a second
 group with that name. OPML export writes the two groups as folders with those
 names.
 
-A folder or group that holds no feed is still listed. To hide empty ones,
-including **Unfiled** and your own folders, choose **File > Settings...** and
-clear **Show empty folders**. With it cleared and every subscription in
-**Unfiled**, the sidebar lists the subscriptions on their own.
+A folder or group that holds no feed is still listed unless you turn off
+**Show empty folders** in Settings; see
+[Change Windows display preferences](#change-windows-display-preferences).
+With it off and every subscription in **Unfiled**, the sidebar lists the
+subscriptions on their own.
 
 The sidebar lists each subscription under its folder, and subscriptions in no
 folder under **Unfiled**. A folder shows the unread total of its subscriptions.
@@ -322,7 +342,8 @@ Open a YouTube entry and choose **Watch video** to watch it in your browser.
 Podcast and other enclosure links open in the external application Windows
 selects. Reader images start hidden. Choose **Load images** and confirm to
 contact the image servers for this article. **Hide images**, switching articles,
-or leaving the app revokes permission. Open **Help > Privacy** for details.
+or leaving the app revokes permission. On Windows, **Help > Privacy Policy**
+opens the Privacy Policy page.
 
 <!-- Verified from: platform/windows/plain_rss/domains/feeds/rss.py; platform/windows/plain_rss/gui/views/root_window/panes/preview.py; platform/windows/plain_rss/gui/events/reader_images.py; platform/windows/plain_rss/gui/app.py -->
 
@@ -346,23 +367,37 @@ no browser can open it.
 
 ### Change Windows display preferences
 
-Choose **File > Settings...**, select an **Article dates** option, then choose
-**OK**. **Cancel** keeps the current setting. The default is month-first with a
-12-hour clock; alternatives are month-first with a 24-hour clock, day-first
-with a 24-hour clock, and year-month-day with a 24-hour clock. The dialog also
-shows the app's version.
+Choose **File > Settings...** to change these settings. Choose **OK** to keep
+your changes; they persist between runs.
 
-Click **Article** or **Published** to sort; drag column headers to reorder them.
-The default is publication date descending. Date format, column order, sort
-column, and direction persist between runs.
+| Setting | Default | Choices or behavior |
+| --- | --- | --- |
+| **Appearance** | System | System, Light, or Dark. **System** follows the Windows light or dark mode and changes as soon as you switch it. |
+| **Article dates** | Month first, 12-hour | Choose **Date and Time Format…** to set the date order, the clock, and "3 hours ago" for the past week. |
+| **Article list order** | Newest first | Newest first, Oldest first, Title, or Unread first, for the middle list. |
+| **Sidebar feed order** | Title | Title, Unread count, or Recently refreshed, for feeds inside each folder. |
+| **Show empty folders** | On | Lists folders and groups that hold no feed. Turn it off to hide them. |
+| **Refresh on opening or returning** | On | Checks feeds when you open or return to the app, at most once every 15 minutes. |
+| **Unstarred articles per feed** | 200 | 50, 100, 200, 500, or 1000, plus every starred article. |
 
-Settings also controls feed and article sorting, automatic refresh, and the
-number of unstarred articles kept per feed. New feeds default to 200 unstarred
-articles plus every star. A changed limit takes effect on the next refresh for
-feeds using retention. **Apply limit to existing articles…** asks before
-enabling retention and deleting excess unstarred articles across the library.
-Subscriptions carried forward from an older Windows installation are exempt
-until you apply the limit.
+In **Date and Time Format…**, choose a **Date order** (**Month first**, **Day
+first**, or **Year first**) and a **Clock** (**12-hour** or **24-hour**). Turn
+on **Show the past week as "3 hours ago"** to show recent dates that way.
+**Preview** shows the result as you choose. Choose **OK** in both windows to
+keep it. Settings saved by version 1.1.2 or earlier carry over.
+
+In the article list, click **Article** or **Published** to sort, and drag
+column headers to reorder them. Column order, sort column, and direction
+persist between runs.
+
+A changed article limit takes effect on the next refresh for feeds using
+retention. **Apply limit to existing articles…** asks before enabling retention
+and deleting excess unstarred articles across the library. Subscriptions
+carried forward from an older Windows installation are exempt until you apply
+the limit.
+
+The Settings dialog also shows the app's version, with **Send Feedback…** and
+**About PlainRSS…** below it.
 
 <!-- Verified from: platform/windows/plain_rss/config/settings.py; platform/windows/plain_rss/gui/views/settings/settings_dialog.py; platform/windows/plain_rss/gui/views/root_window/panes/articles.py -->
 
@@ -483,17 +518,20 @@ also supports its original JSON export.
 | Windows | **Feeds > Refresh** | Refresh all subscriptions. |
 | Windows | **Feeds > Remove feed** | Confirm removal of the selected subscription and its articles. |
 | Windows | **Article > Open article** | Open the selected article in the browser. |
-| Windows | **File > Settings...** | Change reader, sorting, refresh, and retention preferences. |
+| Windows | **File > Settings...** | Change reader, sorting, refresh, and retention preferences. **Send Feedback…** and **About PlainRSS…** are at the end. |
 | Windows | **File > Export JSON...** | Save the subscription list. |
+| Windows | **Help > Keyboard Shortcuts** | List every keyboard shortcut. |
+| Windows | **Help > Privacy Policy** | Open the Privacy Policy page in the browser. |
 | Windows | **Help > Send Feedback...** | Open the feedback window. |
-| Windows | **Help > About PlainRSS** | Show application information. |
+| Windows | **Help > About PlainRSS** | Show the version and links to the website, Privacy Policy, Terms of Service, User Manual, and Send Feedback. |
 | Windows | **File > Quit** | Close the application. |
 | iOS | **More**, swipe actions, and feed context menus | Access import/export, preferences, privacy, read/star controls, and feed organization. |
 | Android | **More**, swipe actions, article buttons, and feed options buttons | Access import/export, preferences, privacy, feedback, read/star controls, and feed organization. |
 
-The Windows app uses system-standard keyboard bindings for
-adding, refreshing, removing, opening, and quitting, and shows its shortcuts
-beside each menu command; a fixed key list is not verified here. It has no
+On Windows, choose **Help > Keyboard Shortcuts** (Ctrl+/) to see every
+keyboard shortcut. The list is read from the app's menus each time it opens,
+so it always matches the keys the app uses. Menus also show each command's
+shortcut beside it. Press Ctrl+Q or Alt+F4 to close PlainRSS. It has no
 command-line options for tasks. Dedicated iOS and Android keyboard shortcuts are
 not declared in the inspected interfaces.
 
@@ -503,26 +541,23 @@ not declared in the inspected interfaces.
 
 ### Locate Windows files
 
-Where the Windows app keeps its files depends on how it was set up:
+Where the Windows app keeps its files depends on how it was installed:
 
 | Setup | Data folder |
 | --- | --- |
 | Installed with the installer | `%LOCALAPPDATA%/plain-rss/` |
-| Portable copy | `plain-rss-data/` beside `PlainRSS.exe`, or `%LOCALAPPDATA%/plain-rss/` if that folder cannot be written, such as on read-only media |
+| Microsoft Store | `%LOCALAPPDATA%/Packages/<the app's package folder>/LocalCache/Local/plain-rss/` |
 
 Inside the data folder:
 
 | File | Location |
 | --- | --- |
-| Subscriptions, folders, articles, read status and stars | `data/library.sqlite3` |
+| Subscriptions, folders, articles, read status, and stars | `data/library.sqlite3` |
 | Display preferences | `data/settings.json` |
 | Application log | `logs/rss_reader.log` |
 
-To move a portable copy, move its whole folder, which holds `PlainRSS.exe` and
-the `plain-rss-data` folder. To update it, unzip the newer version and move the
-`plain-rss-data` folder into it, beside `PlainRSS.exe`; it opens the same
-library. Uninstalling the installed app leaves `%LOCALAPPDATA%/plain-rss/` in
-place.
+Uninstalling the installer version leaves `%LOCALAPPDATA%/plain-rss/` in
+place. Uninstalling the Microsoft Store version removes its data folder.
 
 Use the application controls to change subscriptions and preferences. Manual
 editing is not required. On first use, Windows imports subscriptions from the
@@ -633,19 +668,19 @@ Each app also has a feedback window:
 | --- | --- |
 | iOS | Choose **More > Send Feedback**. |
 | Android | Choose **More > Send Feedback**. |
-| Windows | Choose **Help > Send Feedback...**. |
+| Windows | Choose **Help > Send Feedback...**, or **Send Feedback…** in Settings or the About window. |
 
 - **Report a bug** and **Request a feature** open a draft in your email app,
-  addressed to `feedback@plaintxtoffice.com`, or to `support@plaintxtoffice.com`
-  in version 1.1.0 and earlier. The draft already contains the app
+  addressed to `feedback@plaintxtoffice.com`. The draft already contains the app
   version and your system version; on iOS and Android it also contains the
   device model. Your feeds and articles are not added; include a feed address
   yourself if the problem involves one.
 - **Open contact form** opens <https://plaintxtoffice.com/contact/> in your
   browser.
 
-On Windows the same buttons are labelled **Report a Bug**, **Request a
-Feature**, and **Open Contact Form**. Nothing is sent unless you send it. If
+On Windows the buttons are labelled **Report a Bug**, **Request a
+Feature**, and **Use the Web Form**, which opens
+<https://plaintxtoffice.com/feedback/>. Nothing is sent unless you send it. If
 there is no email app or no browser, the app shows a message naming the other
 option.
 

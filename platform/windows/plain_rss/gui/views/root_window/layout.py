@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QGuiApplication, QIcon
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QAction, QFont, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -40,6 +40,8 @@ QFrame#panel {
 QLabel#heading { font-weight: 650; font-size: 20px; }
 QLabel#count { color: palette(text); }
 QTreeWidget, QTextBrowser { background: palette(base); border: 0; }
+/* The whole row is highlighted, so no extra frame around one cell. */
+QTreeWidget { outline: 0; }
 QTreeWidget::item { padding: 8px 4px; }
 QHeaderView::section {
     padding: 5px;
@@ -58,7 +60,6 @@ QToolButton {
     padding: 5px 9px; border: 1px solid palette(midlight); border-radius: 5px;
 }
 QToolButton:hover, QToolButton:focus { border-color: palette(highlight); }
-QToolButton:disabled { color: palette(mid); }
 QTreeWidget::item { border-bottom: 1px solid palette(alternate-base); }
 QTreeWidget::item:selected {
     background: palette(highlight); color: palette(highlighted-text);
@@ -73,6 +74,38 @@ def tool(action: QAction) -> QToolButton:
     button.setDefaultAction(action)
     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
     button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    return button
+
+
+# Windows' own icon fonts: Segoe Fluent Icons on Windows 11, Segoe MDL2
+# Assets on Windows 10. Both have the refresh arrow at the same code point.
+ICON_FONTS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
+REFRESH_GLYPH = "\ue72c"
+
+
+def icon_tool(action: QAction, glyph: str) -> QToolButton:
+    """Show an action as an icon button, named and described for everyone.
+
+    - Screen readers read the action's name, and the tooltip gives the
+      name and its shortcut.
+    - The button follows the action's enabled state.
+    """
+    button = QToolButton()
+    button.setText(glyph)
+    font = QFont()
+    font.setFamilies(list(ICON_FONTS))
+    font.setPointSize(12)
+    button.setFont(font)
+    name = action.text().replace("&", "")
+    shortcut = action.shortcut().toString(
+        QKeySequence.SequenceFormat.NativeText
+    )
+    button.setToolTip(f"{name} ({shortcut})" if shortcut else name)
+    button.setAccessibleName(name)
+    button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    button.setEnabled(action.isEnabled())
+    button.clicked.connect(action.trigger)
+    action.enabledChanged.connect(button.setEnabled)
     return button
 
 
@@ -124,8 +157,10 @@ class ReadingWorkspace(QWidget):
         self.apply_theme()
         application = QGuiApplication.instance()
         if isinstance(application, QGuiApplication):
+            # The scheme changes before Windows' style swaps the palette, so
+            # recolor on the next pass, when palette() gives the new colors.
             application.styleHints().colorSchemeChanged.connect(
-                lambda _scheme: self.apply_theme()
+                lambda _scheme: QTimer.singleShot(0, self.apply_theme)
             )
         add, refresh, import_opml = library_actions
         rail = _library_panel(navigation, add)
@@ -170,7 +205,7 @@ class ReadingWorkspace(QWidget):
         self.title.setTextFormat(Qt.TextFormat.PlainText)
         self.title.setMinimumWidth(0)
         title_row.addWidget(self.title, 1)
-        title_row.addWidget(tool(refresh))
+        title_row.addWidget(icon_tool(refresh, REFRESH_GLYPH))
         listing.addLayout(title_row)
         self.search = QLineEdit()
         self.search.setObjectName("search")

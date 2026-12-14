@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import (
+    QMimeData,
     QModelIndex,
     QPersistentModelIndex,
     QPointF,
@@ -14,6 +15,10 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
+    QDrag,
+    QDragEnterEvent,
+    QDragMoveEvent,
+    QDropEvent,
     QFontMetrics,
     QKeyEvent,
     QMouseEvent,
@@ -21,6 +26,7 @@ from PySide6.QtGui import (
     QPen,
 )
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QListWidget,
     QListWidgetItem,
     QStyle,
@@ -33,6 +39,7 @@ from plain_rss.domains.library.sections import (
     PODCASTS,
     UNFILED,
     YOUTUBE,
+    drop_folder,
     section,
 )
 from plain_rss.gui.views.root_window.theme import (
@@ -55,6 +62,8 @@ STATE = Qt.ItemDataRole.UserRole + 5
 # The mark drawn before a folder row's label: "folder" for the user's own
 # folders, or the built-in group's own outline icon.
 ICON = Qt.ItemDataRole.UserRole + 6
+# Carries a dragged subscription's address within the sidebar.
+FEED_MIME = "application/x-plainrss-feed"
 
 # Built-in groups get outline icons, so they read as part of the app rather
 # than folders the user made.
@@ -164,6 +173,16 @@ class _RowDelegate(QStyledItemDelegate):
         self, painter: QPainter, option: QStyleOptionViewItem, index: Index
     ) -> None:
         """Paint the styled row, then its marks and unread count over it."""
+        pane = self.parent()
+        if (
+            isinstance(pane, SubscriptionListPane)
+            and index.data(KIND) == "folder"
+            and index.data(KEY) == pane.drop_target
+        ):
+            painter.fillRect(
+                option.rect,  # type: ignore[attr-defined]
+                QColor(pane.colors.hover_background),
+            )
         super().paint(painter, option, index)
         kind = index.data(KIND)
         if kind == "section":
@@ -191,8 +210,11 @@ class _RowDelegate(QStyledItemDelegate):
                 [QPointF(left + x, middle + y) for x, y in points]
             )
             icon = left + ARROW_WIDTH
-            color = accent if selected else muted
             name = index.data(ICON) or "folder"
+            color = {
+                "video": QColor(colors.youtube_icon),
+                "podcast": QColor(colors.podcast_icon),
+            }.get(name, accent if selected else muted)
             if name == "folder":
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(color)
@@ -222,6 +244,9 @@ class SubscriptionListPane(QListWidget):
     # Emitted with the collapsed folders' scope keys when the user folds or
     # unfolds one, so the window can remember them.
     collapsed_changed = Signal(tuple)
+    # Emitted with a subscription's address and the folder to file it in
+    # ("" for none) when the user drags it onto a folder or group.
+    feed_dropped = Signal(str, str)
 
     def __init__(self) -> None:
         """Create the library navigation list."""
@@ -237,6 +262,11 @@ class SubscriptionListPane(QListWidget):
         self._feeds: list[Feed] = []
         self._folders: list[str] = []
         self._show_empty = True
+        # The folder row a dragged subscription would be filed in.
+        self.drop_target = ""
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
 
     def set_colors(self, colors: SidebarColors) -> None:
         """Draw the rows' marks and counts in a theme's colors."""
@@ -378,6 +408,13 @@ class SubscriptionListPane(QListWidget):
                 text += f", {count} unread"
             item.setText(text)
             item.setToolTip(label)
+            flags = item.flags() & ~Qt.ItemFlag.ItemIsDropEnabled
+            if kind == "feed":
+                flags |= Qt.ItemFlag.ItemIsDragEnabled
+            else:
+                flags &= ~Qt.ItemFlag.ItemIsDragEnabled
+            if item.flags() != flags:
+                item.setFlags(flags)
         for role, value in (
             (KEY, key),
             (LABEL, label),
@@ -430,6 +467,85 @@ class SubscriptionListPane(QListWidget):
         self.collapsed_changed.emit(self.collapsed())
         if moved:
             self.currentItemChanged.emit(self.currentItem(), None)
+
+    def target_of(self, item: QListWidgetItem | None) -> str:
+        """Return the folder or group a drop on ``item`` files into."""
+        if item is None:
+            return ""
+        if item.data(KIND) == "folder":
+            return item.data(KEY)
+        if item.data(KIND) == "feed":
+            return self._folder_of(item.data(KEY))
+        return ""
+
+    def drop_destination(self, url: str, target: str) -> str | None:
+        """Return the folder ``url`` would move to, or None if it cannot."""
+        feed = next((f for f in self._feeds if f.url == url), None)
+        if feed is None or not target:
+            return None
+        return drop_folder(feed, target, self._folders)
+
+    def startDrag(self, supportedActions: Qt.DropAction) -> None:  # noqa: N802, N803 - Qt override
+        """Drag the selected subscription without removing its row."""
+        del supportedActions
+        item = self.currentItem()
+        if item is None or item.data(KIND) != "feed":
+            return
+        data = QMimeData()
+        data.setData(FEED_MIME, item.data(KEY).encode())
+        drag = QDrag(self)
+        drag.setMimeData(data)
+        drag.exec(Qt.DropAction.MoveAction)
+        self._set_drop_target("")
+
+    def _set_drop_target(self, key: str) -> None:
+        if key != self.drop_target:
+            self.drop_target = key
+            self.viewport().update()
+
+    def _drop_for(
+        self, event: QDragMoveEvent | QDropEvent
+    ) -> tuple[str, str] | None:
+        """Return the dragged address and its new folder, if it can drop."""
+        if not event.mimeData().hasFormat(FEED_MIME):
+            return None
+        url = bytes(event.mimeData().data(FEED_MIME).data()).decode()
+        target = self.target_of(self.itemAt(event.position().toPoint()))
+        folder = self.drop_destination(url, target)
+        if folder is None:
+            return None
+        self._set_drop_target(target)
+        return url, folder
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802 - Qt override
+        """Accept only subscriptions dragged within the sidebar."""
+        if event.mimeData().hasFormat(FEED_MIME):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:  # noqa: N802 - Qt override
+        """Highlight the folder under the pointer when the feed can go there."""
+        if self._drop_for(event):
+            event.acceptProposedAction()
+        else:
+            self._set_drop_target("")
+            event.ignore()
+
+    def dragLeaveEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        """Clear the highlight when the drag leaves the sidebar."""
+        self._set_drop_target("")
+        event.accept()
+
+    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802 - Qt override
+        """File the dropped subscription in the folder under the pointer."""
+        drop = self._drop_for(event)
+        self._set_drop_target("")
+        if drop is None:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self.feed_dropped.emit(*drop)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override
         """Fold or unfold a folder when its arrow is pressed.

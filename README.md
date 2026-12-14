@@ -1,4 +1,4 @@
-<!-- last_updated: 2026-12-04 -->
+<!-- last_updated: 2026-12-13 -->
 <!-- Authoring guidance: dev-docs/specs/README_SPEC.instructions.md -->
 <!-- rumdl-disable MD033 MD041 -->
 <p align="center">
@@ -34,10 +34,10 @@
 ## About
 
 PlainRSS brings updates from the websites you choose into one quiet reader,
-with no account, no ads and no feed service in between. Subscribe to a site's
+with no account, no ads, and no feed service in between. Subscribe to a site's
 feed, refresh when you want to see what is new, and read the articles in a
 clean reader. Your subscriptions and downloaded articles are stored on your own
-device. PlainRSS is available for Android and for iOS on iPhone and iPad.
+device. PlainRSS is available for Windows, Android, and iOS on iPhone and iPad.
 
 <!-- Verified from: platform/ios/plain RSS/ContentView.swift; platform/ios/plain RSS/Item.swift; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/viewmodel/ReaderViewModel.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/storage/LibraryStore.kt; dev-docs/website/privacy_page.md -->
 
@@ -45,17 +45,18 @@ device. PlainRSS is available for Android and for iOS on iPhone and iPad.
 
 Many websites publish an RSS or Atom feed: a simple list of their newest
 articles. A feed reader checks those lists for you, which changes how you
-follow the news.
+follow the news. You see what the sites you subscribed to published, in the
+order you choose, and nothing else. Instead of visiting each site to see what
+is new, you refresh once and every subscription is brought up to date
+together. Many investor relations sites also publish their press releases,
+filings, and event announcements as RSS feeds, so a company's news shows up
+the next time you refresh after it posts.
 
-- **Fewer distractions.** There is no algorithmic feed, no ads and no
-  engagement tricks. You see what the sites you subscribed to published, in
-  the order you choose, and nothing else.
-- **Your sources in one place.** Instead of visiting each site to see what is
-  new, refresh once and every subscription is brought up to date together.
-- **Company news as it is published.** Many investor relations sites publish
-  their press releases, filings and event announcements as RSS feeds.
-  Subscribe to the companies you follow, and a new release shows up the next
-  time you refresh after the company posts it.
+- **Fewer distractions:** no algorithmic feed, no ads, and no engagement tricks
+- **Your sources in one place:** every subscription brought up to date with one
+  refresh
+- **Company news as it is published:** press releases, filings, and event
+  announcements from the companies you follow
 
 By default, PlainRSS refreshes when you open or return to the app, at most
 once every 15 minutes; you can turn that off in Settings and refresh only when
@@ -66,28 +67,27 @@ when you open it.
 
 ## Features
 
-- Subscribe with a feed address, or with a website's address when you do not
-  know the feed; the app finds the feed the page advertises.
-- On iPhone and iPad, follow YouTube channels and playlists by their address,
-  and open podcast episodes and other attachments in the app of your choice.
-- Read downloaded articles offline in a clean reader, and open the original
-  story in your browser when you want more.
-- Browse all, unread or starred articles, and search article titles and
-  summaries.
-- See at a glance what you have read: unread articles show a dot and a bold
-  title, and read articles are dimmed.
-- Organize feeds into folders, give them your own names, and fold folders away
-  in the feed list.
-- Get a warning in the feed list when a feed has stopped publishing, after a
-  time you choose in Settings.
-- Pull down to refresh, swipe an article to mark it read or star it, or mark
-  everything shown as read at once.
-- Choose how articles and feeds are sorted and how dates appear.
-- Limit how many articles each feed keeps; starred articles are always kept.
-- Keep remote images in articles off until you choose to load them for that
-  article; scripts in articles are always blocked.
-- Import subscriptions from another reader, or export them, as OPML.
-- Send a bug report or feature request from inside the app.
+PlainRSS includes:
+
+- Subscription with a feed address, or with a website's address when you do
+  not know the feed, which the app finds on the page
+- YouTube channels and playlists followed by their address, and podcast
+  episodes and other attachments opened in the app of your choice
+- A clean reader for downloaded articles, offline too, with the original story
+  a click or tap away
+- All, unread, and starred article lists, with search of titles and summaries
+- Unread articles marked with a dot and a bold title, and read articles dimmed
+- Folders for your feeds, with your own names, folded away when you want
+- A warning when a feed has stopped publishing, after a time you choose in
+  Settings
+- Pull to refresh and swipe actions on Android and iOS, and drag and drop of
+  feeds into folders on Windows
+- Your choice of sorting, date format, and article limit per feed, with starred
+  articles always kept
+- Remote images off until you load them for an article, and scripts always
+  blocked
+- OPML import and export of subscriptions, to and from other readers
+- Bug reports and feature requests sent from inside the app
 
 <!-- Verified from: platform/ios/plain RSS/ContentView.swift; platform/ios/plain RSS/ReaderSettings.swift; platform/ios/plain RSS/OPML.swift; platform/ios/plain RSS/FeedFetcher.swift; platform/ios/plain RSS/PrivateArticleReader.swift; platform/ios/plain RSS/Feedback.swift; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/network/FeedFetcher.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PlainRssScreen.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Dialogs.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/PrivateArticleReaderView.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/ui/Feedback.kt; platform/android/app/src/main/kotlin/com/plaintxtoffice/plainrss/domain/OpmlCodec.kt -->
 
@@ -121,7 +121,8 @@ when a capture is available.
 | Platform | Download | Notes |
 | --- | --- | --- |
 | Android | [Google Play](https://play.google.com/store/apps/details?id=com.plaintxtoffice.plainrss) | Requires Android 8.0 or later. |
-| Windows | [GitHub release 1.0.0](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0) | Version 1.0.0, for 64-bit Windows. Installer or portable program. |
+| Windows | [Microsoft Store](https://apps.microsoft.com/detail/9NFLC9PST2Q9) | For 64-bit Windows, with automatic updates. A paid download that supports Plain Text Office's open source projects; it is the same app as the free GitHub release. |
+| Windows | [GitHub release 1.0.0](https://github.com/PlainTxtOffice/plain-rss/releases/tag/v1.0.0) | Version 1.0.0, for 64-bit Windows. Installer. |
 | iOS | [App Store](https://apps.apple.com/app/id6837553488) | Version 1.2.0. Requires iOS 26.4 or later on iPhone or iPad. |
 
 <!-- Verified from: platform/android/app/build.gradle.kts [applicationId, minSdk]; platform/ios/plain RSS.xcodeproj/project.pbxproj [MARKETING_VERSION, IPHONEOS_DEPLOYMENT_TARGET] -->
@@ -138,7 +139,8 @@ Send bug reports and feature requests to
 [contact page](https://plaintxtoffice.com/contact/), or in
 [GitHub Issues](https://github.com/PlainTxtOffice/plain-rss/issues). In the
 Android and iOS apps, choose **More > Send Feedback** to prepare an email with
-the app and device details filled in, or to open the contact page.
+the app and device details filled in, or to open the contact page. On
+Windows, choose **Help > Send Feedback**.
 
 ## License
 

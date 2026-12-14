@@ -57,6 +57,15 @@ def _open_saved_library(
                 return None
 
 
+def turn_off_glitchy_effects(application: QApplication) -> None:
+    """Turn off Qt effects that flicker with the Windows 11 style.
+
+    Qt's dropdown slide animation makes a closing list's items slide over
+    the rows below for a few frames, which looks like the dialog redrawing.
+    """
+    application.setEffectEnabled(Qt.UIEffect.UI_AnimateCombo, enable=False)
+
+
 def run_app(
     subscription_repository: SubscriptionRepository,
     settings_repository: SettingsRepository,
@@ -69,6 +78,7 @@ def run_app(
         )
     application = QApplication([])
     application.setApplicationName("PlainRSS")
+    turn_off_glitchy_effects(application)
     application.setFont(
         QFont("Segoe UI", max(10, application.font().pointSize()))
     )

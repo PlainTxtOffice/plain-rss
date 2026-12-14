@@ -15,7 +15,7 @@ from plain_rss.gui.events.reader_images import ReaderImages
 from plain_rss.gui.views.root_window.dates import format_published
 
 if TYPE_CHECKING:
-    from plain_rss.config.settings import DateDisplayFormat
+    from plain_rss.config.settings import DateFormat
     from plain_rss.domains.feeds.rss import FeedEntry
 
 
@@ -31,10 +31,10 @@ class _PrivateDocument(QTextDocument):
 class ArticlePreviewPane(QTextBrowser):
     """Render the selected article with article-scoped image permission."""
 
-    def __init__(self, date_display_format: DateDisplayFormat) -> None:
+    def __init__(self, date_format: DateFormat) -> None:
         """Create an offline-by-default desktop reader."""
         super().__init__()
-        self._date_display_format = date_display_format
+        self._date_format = date_format
         self._entry: FeedEntry | None = None
         self._images = ReaderImages(self)
         self._images.ready.connect(self._image_ready)
@@ -83,9 +83,7 @@ class ArticlePreviewPane(QTextBrowser):
         if not entry:
             self.setPlaceholderText("Select an article to read it here.")
             return
-        date = escape(
-            format_published(entry.published, self._date_display_format)
-        )
+        date = escape(format_published(entry.published, self._date_format))
         label = (
             "Watch video" if is_video(entry.link) else "Open original article"
         )
@@ -146,11 +144,9 @@ class ArticlePreviewPane(QTextBrowser):
             self._allowed = False
             self._render()
 
-    def set_date_display_format(
-        self, date_display_format: DateDisplayFormat
-    ) -> None:
+    def set_date_format(self, date_format: DateFormat) -> None:
         """Apply the selected date style to the current article."""
-        self._date_display_format = date_display_format
+        self._date_format = date_format
         self._render()
 
     def clear_preview(self) -> None:

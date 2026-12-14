@@ -68,3 +68,23 @@ def no_folder_name(feed: Feed, folders: Iterable[str]) -> str:
       choosing that folder already says the same thing.
     """
     return "" if _namesake(feed, folders) else BUILT_IN[built_in(feed)]
+
+
+def drop_folder(feed: Feed, target: str, folders: Iterable[str]) -> str | None:
+    """Return the folder a subscription dragged onto ``target`` is filed in.
+
+    - ``target`` is the scope key of the folder or group row it was dropped
+      on. Returns "" to take it out of folders, or None when it cannot go
+      there or is already listed there.
+    - A group only takes subscriptions of its own kind, so a podcast can be
+      dropped on Podcasts but not on Unfiled or YouTube.
+    """
+    folders = list(folders)
+    if target == section(feed, folders):
+        return None
+    if target.startswith("folder:"):
+        name = target.removeprefix("folder:")
+        return name if name in folders else None
+    if target == built_in(feed) and not _namesake(feed, folders):
+        return ""
+    return None

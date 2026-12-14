@@ -44,6 +44,8 @@ class ArticleTitleDelegate(QStyledItemDelegate):
             return
         styled = QStyleOptionViewItem(option)
         self.initStyleOption(styled, index)
+        # The row is highlighted already; skip the frame around one cell.
+        styled.state &= ~QStyle.StateFlag.State_HasFocus
         title = styled.text
         styled.text = ""
         style = styled.widget.style() if styled.widget else QApplication.style()

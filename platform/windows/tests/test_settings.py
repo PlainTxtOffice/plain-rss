@@ -4,6 +4,7 @@ from pathlib import Path
 
 from plain_rss.config.settings import (
     ArticleListSettings,
+    DateFormat,
     ReaderSettings,
     SettingsRepository,
 )
@@ -19,7 +20,7 @@ def test_settings_repository_round_trips(tmp_path: Path) -> None:
             sort_column="article",
             sort_order="ascending",
         ),
-        date_display_format="iso_24_hour",
+        date_format=DateFormat("day", "24", relative_recent=True),
     )
 
     repository.save(settings)
@@ -68,4 +69,4 @@ def test_settings_repository_retains_valid_date_format_without_article_list(
     settings = SettingsRepository(settings_path).load()
 
     assert settings.article_list == ArticleListSettings()
-    assert settings.date_display_format == "iso_24_hour"
+    assert settings.date_format == DateFormat("year", "24")

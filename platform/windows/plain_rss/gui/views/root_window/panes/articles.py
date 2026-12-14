@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QAbstractItemView, QTreeWidget, QTreeWidgetItem
 from plain_rss.config.settings import (
     ARTICLE_COLUMNS,
     ArticleListSettings,
-    DateDisplayFormat,
+    DateFormat,
     SortOrder,
 )
 from plain_rss.domains.feeds.rss import FeedEntry
@@ -86,11 +86,11 @@ class ArticleListPane(QTreeWidget):
     def __init__(
         self,
         article_list_settings: ArticleListSettings,
-        date_display_format: DateDisplayFormat,
+        date_format: DateFormat,
     ) -> None:
         """Create the article list pane with saved display preferences."""
         super().__init__()
-        self._date_display_format: DateDisplayFormat = date_display_format
+        self._date_format: DateFormat = date_format
         self._entries: tuple[FeedEntry, ...] = ()
 
         self.setAccessibleName("Articles")
@@ -128,7 +128,7 @@ class ArticleListPane(QTreeWidget):
                     entry.title,
                     format_published(
                         entry.published,
-                        self._date_display_format,
+                        self._date_format,
                     ),
                 ],
             )
@@ -157,14 +157,14 @@ class ArticleListPane(QTreeWidget):
             self.verticalScrollBar().setValue(scroll_position)
         blocker.unblock()
 
-    def set_date_display_format(
+    def set_date_format(
         self,
-        date_display_format: DateDisplayFormat,
+        date_format: DateFormat,
     ) -> None:
         """Update the displayed dates without changing entry data."""
-        if self._date_display_format == date_display_format:
+        if self._date_format == date_format:
             return
-        self._date_display_format = date_display_format
+        self._date_format = date_format
         self.set_entries(self._entries)
 
     @override

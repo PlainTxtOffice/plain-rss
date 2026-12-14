@@ -76,3 +76,70 @@ def test_window_switches_the_sidebar_theme(tmp_path: Path, monkeypatch) -> None:
     window.close()
     app.processEvents()
     library.db.close()
+
+
+# The reader's buttons, as measured from a render in each theme.
+@pytest.mark.parametrize(
+    ("colors", "button"), [(DARK, "#393939"), (LIGHT, "#f6f6f6")]
+)
+def test_disabled_buttons_stay_readable(colors: SidebarColors, button: str) -> None:
+    assert _contrast(colors.disabled_text, button) >= 4.5
+    assert f"QToolButton:disabled {{ color: {colors.disabled_text}; }}" in (
+        sidebar_style(colors)
+    )
+
+
+@pytest.mark.parametrize("colors", [DARK, LIGHT])
+def test_group_icon_colors_stand_out(colors: SidebarColors) -> None:
+    # Icons need 3 to 1 against the row, plain or selected.
+    for icon in (colors.youtube_icon, colors.podcast_icon):
+        assert _contrast(icon, colors.background) >= 3
+        assert _contrast(icon, colors.selected_background) >= 3
+
+
+@pytest.mark.parametrize(
+    ("appearance", "scheme"),
+    [("light", "Light"), ("dark", "Dark"), ("system", "Unknown")],
+)
+def test_appearance_sets_the_color_scheme(
+    appearance: str, scheme: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QStyleHints
+
+    from plain_rss.gui.views.root_window.theme import apply_appearance
+
+    QApplication.instance() or QApplication([])
+    chosen: list[Qt.ColorScheme] = []
+    monkeypatch.setattr(
+        QStyleHints, "setColorScheme", lambda _hints, value: chosen.append(value)
+    )
+    apply_appearance(appearance)
+    assert chosen == [getattr(Qt.ColorScheme, scheme)]
+
+
+def test_window_recolors_after_the_palette_swaps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Recoloring on the scheme change itself read the old palette and left
+    # the article and reader panes dark in light mode; it must wait a pass.
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    library = Library(open_library(tmp_path / "library.sqlite3"))
+    window = RootWindow(
+        SubscriptionRepository(tmp_path / "legacy.json"),
+        SettingsRepository(tmp_path / "settings.json"),
+        FeedFetcher(),
+        library,
+    )
+    calls: list[bool] = []
+    monkeypatch.setattr(
+        window.workspace, "apply_theme", lambda dark=None: calls.append(True)
+    )
+    hints = app.styleHints()
+    hints.colorSchemeChanged.emit(hints.colorScheme())
+    assert calls == []
+    app.processEvents()
+    assert calls == [True]
+    window.close()
+    library.db.close()

@@ -31,8 +31,8 @@ main.onefile-build/
 .env
 
 dev-docs/TODO.txt
-platform/windows/data/subscriptions.json
-platform/windows/data/settings.json
+# A run from source keeps its whole library here; never track it.
+platform/windows/data/
 dev-docs/gui_design.md
 platform/windows/dev-docs/build_instructions/nuitka/installing_nuitka.md
 .agents/memory.local.jsonl

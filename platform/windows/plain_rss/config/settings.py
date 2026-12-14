@@ -8,34 +8,29 @@ import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Final, Literal, cast
+from typing import Final, Literal
 
 LOGGER = logging.getLogger(__name__)
 SETTINGS_SCHEMA_VERSION: Final = 1
 ARTICLE_COLUMNS: Final = ("article", "published")
 RETENTION_LIMITS = (50, 100, 200, 500, 1000)
 FEED_ORDERS = ("Title", "Unread count", "Recently refreshed")
-DATE_DISPLAY_FORMATS: Final = (
-    "month_day_12_hour",
-    "month_day_24_hour",
-    "day_month_24_hour",
-    "iso_24_hour",
-    "relative_then_date",
-    "relative",
-    "date",
-    "date_time",
-)
+# "system" follows the Windows light or dark mode.
+APPEARANCES: Final = ("system", "light", "dark")
+DATE_ORDERS: Final = ("month", "day", "year")
+CLOCKS: Final = ("12", "24")
+# Formats saved by version 1.1.2 and earlier, as (order, clock, relative).
+_OLD_DATE_FORMATS: Final[dict[str, tuple[str, str, bool]]] = {
+    "month_day_12_hour": ("month", "12", False),
+    "month_day_24_hour": ("month", "24", False),
+    "day_month_24_hour": ("day", "24", False),
+    "iso_24_hour": ("year", "24", False),
+    "relative_then_date": ("month", "12", True),
+    "relative": ("month", "12", True),
+    "date": ("month", "12", False),
+    "date_time": ("month", "12", False),
+}
 type SortOrder = Literal["ascending", "descending"]
-type DateDisplayFormat = Literal[
-    "month_day_12_hour",
-    "month_day_24_hour",
-    "day_month_24_hour",
-    "iso_24_hour",
-    "relative_then_date",
-    "relative",
-    "date",
-    "date_time",
-]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +40,21 @@ class ArticleListSettings:
     column_order: tuple[str, ...] = ARTICLE_COLUMNS
     sort_column: str = "published"
     sort_order: SortOrder = "descending"
+
+
+@dataclass(frozen=True, slots=True)
+class DateFormat:
+    """How article dates are written.
+
+    - ``order``: "month" (Jul 15, 2026), "day" (15 Jul 2026), or "year"
+      (2026-07-15).
+    - ``clock``: "12" (2:23 PM) or "24" (14:23).
+    - ``relative_recent``: write the past week as "3 hours ago".
+    """
+
+    order: str = "month"
+    clock: str = "12"
+    relative_recent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,11 +70,13 @@ class ReaderSettings:
     article_list: ArticleListSettings = field(
         default_factory=ArticleListSettings,
     )
-    date_display_format: DateDisplayFormat = "month_day_12_hour"
+    date_format: DateFormat = field(default_factory=DateFormat)
     # Sidebar scope keys of the folders shown collapsed, such as "folder:News".
     collapsed_folders: tuple[str, ...] = ()
     # Whether the sidebar lists folders and built-in groups without feeds.
     show_empty_folders: bool = True
+    # One of APPEARANCES: follow Windows, or always light or dark.
+    appearance: str = "system"
 
 
 class SettingsRepository:
@@ -136,13 +148,17 @@ def _parse_settings(raw_settings: object) -> ReaderSettings:
                 raw_article_list.get("sort_order"),
             ),
         ),
-        date_display_format=normalize_date_display_format(
+        date_format=parse_date_format(
+            raw_settings.get("date_format"),
             raw_settings.get("date_display_format"),
         ),
         collapsed_folders=_normalize_collapsed_folders(
             raw_settings.get("collapsed_folders"),
         ),
         show_empty_folders=raw_settings.get("show_empty_folders") is not False,
+        appearance=raw_settings["appearance"]
+        if raw_settings.get("appearance") in APPEARANCES
+        else "system",
     )
 
 
@@ -197,19 +213,33 @@ def _normalize_sort_order(raw_order: object) -> SortOrder:
     return ArticleListSettings().sort_order
 
 
-def normalize_date_display_format(raw_format: object) -> DateDisplayFormat:
-    """Return a supported user-facing publication date format."""
-    if raw_format in ("relative_then_date", "relative", "date", "date_time"):
-        return cast("DateDisplayFormat", raw_format)
-    if raw_format == "month_day_12_hour":
-        return "month_day_12_hour"
-    if raw_format == "month_day_24_hour":
-        return "month_day_24_hour"
-    if raw_format == "day_month_24_hour":
-        return "day_month_24_hour"
-    if raw_format == "iso_24_hour":
-        return "iso_24_hour"
-    return ReaderSettings().date_display_format
+def parse_date_format(
+    raw_format: object, old_format: object = None
+) -> DateFormat:
+    """Return the saved date format, or one converted from an older save.
+
+    - ``raw_format`` is the saved ``date_format`` object.
+    - ``old_format`` is the single ``date_display_format`` name saved by
+      version 1.1.2 and earlier, used when there is no ``date_format``.
+    - Unknown parts fall back to the defaults.
+    """
+    default = DateFormat()
+    if not isinstance(raw_format, dict):
+        old = (
+            _OLD_DATE_FORMATS.get(old_format)
+            if isinstance(old_format, str)
+            else None
+        )
+        if old is None:
+            return default
+        return DateFormat(order=old[0], clock=old[1], relative_recent=old[2])
+    order = raw_format.get("order")
+    clock = raw_format.get("clock")
+    return DateFormat(
+        order=order if order in DATE_ORDERS else default.order,
+        clock=clock if clock in CLOCKS else default.clock,
+        relative_recent=raw_format.get("relative_recent") is True,
+    )
 
 
 def _write_temporary_contents(path: Path, contents: str) -> Path:

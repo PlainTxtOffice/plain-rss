@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from plain_rss.domains.feeds.addresses import subscription_address, web_address
 from plain_rss.domains.feeds.rss import Subscription
+from plain_rss.gui.about import PRIVACY_URL
 from plain_rss.gui.events.subscription_refresh import SubscriptionRefresh
 from plain_rss.gui.views.root_window.layout import ReadingWorkspace
 from plain_rss.gui.views.root_window.library_dialogs import (
@@ -33,6 +34,7 @@ from plain_rss.gui.views.root_window.panes.preview import ArticlePreviewPane
 from plain_rss.gui.views.root_window.panes.subscriptions import (
     SubscriptionListPane,
 )
+from plain_rss.gui.views.root_window.theme import apply_appearance
 from plain_rss.gui.views.settings.settings_dialog import SettingsDialog
 
 if TYPE_CHECKING:
@@ -68,6 +70,7 @@ class RootWindow(QMainWindow):
         self.library = library
         self.dialogs = LibraryDialogs(self, library)
         self._settings = settings_repository.load()
+        apply_appearance(self._settings.appearance)
         self.downloads = SubscriptionRefresh(library, feed_service, self)
         self.downloads.retention = self._settings.retention
         self.downloads.started.connect(self._started)
@@ -85,11 +88,9 @@ class RootWindow(QMainWindow):
         self.resize(1220, 760)
         self._subscriptions_pane = SubscriptionListPane()
         self._articles_pane = ArticleListPane(
-            self._settings.article_list, self._settings.date_display_format
+            self._settings.article_list, self._settings.date_format
         )
-        self._preview_pane = ArticlePreviewPane(
-            self._settings.date_display_format
-        )
+        self._preview_pane = ArticlePreviewPane(self._settings.date_format)
         self.menus = ReaderMenus(self)
         self._bind_commands()
         self.workspace = ReadingWorkspace(
@@ -105,6 +106,7 @@ class RootWindow(QMainWindow):
             self._settings.show_empty_folders
         )
         self._subscriptions_pane.currentItemChanged.connect(self._scope_changed)
+        self._subscriptions_pane.feed_dropped.connect(self._feed_dropped)
         self._subscriptions_pane.collapsed_changed.connect(
             self._folders_collapsed
         )
@@ -323,6 +325,12 @@ class RootWindow(QMainWindow):
         self._entry = None
         self._render(feed.url)
 
+    def _feed_dropped(self, url: str, folder: str) -> None:
+        """File a subscription the user dragged onto a folder or group."""
+        self.library.move_feed(url, folder)
+        self._entry = None
+        self._render(url)
+
     def _edit_folder(self, command: str) -> None:
         """Organize folders while preserving feeds on folder removal."""
         name = self._subscriptions_pane.scope().removeprefix("folder:")
@@ -517,11 +525,10 @@ class RootWindow(QMainWindow):
             self.library.apply_limit(settings.retention)
             self._entry = None
         self._articles_pane.apply_settings(settings.article_list)
-        self._articles_pane.set_date_display_format(
-            settings.date_display_format
-        )
-        self._preview_pane.set_date_display_format(settings.date_display_format)
+        self._articles_pane.set_date_format(settings.date_format)
+        self._preview_pane.set_date_format(settings.date_format)
         self._subscriptions_pane.set_show_empty(settings.show_empty_folders)
+        apply_appearance(settings.appearance)
         self._render()
 
     def _focus_search(self) -> None:
@@ -529,18 +536,14 @@ class RootWindow(QMainWindow):
         self.workspace.search.setFocus()
 
     def _privacy(self) -> None:
-        """Explain storage, remote requests and image consent."""
-        QMessageBox.information(
-            self,
-            "Privacy",
-            "Your subscriptions, folders, articles and reading history "
-            "stay in your Windows library. Refreshing contacts feed "
-            "publishers. Reader images are off by default. Allowing "
-            "images contacts external servers and shares your IP "
-            "address. Leaving the article or app clears image "
-            "permission. Article and attachment links open outside "
-            "PlainRSS.",
-        )
+        """Open the Privacy Policy page, or say where to find it."""
+        if not QDesktopServices.openUrl(QUrl(PRIVACY_URL)):
+            QMessageBox.information(
+                self,
+                "Privacy Policy",
+                f"The page couldn't be opened. Visit {PRIVACY_URL} in your "
+                "browser.",
+            )
 
     @override
     def closeEvent(self, event: QCloseEvent) -> None:

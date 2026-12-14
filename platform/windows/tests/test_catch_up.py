@@ -257,7 +257,7 @@ def test_settings_show_the_version(monkeypatch) -> None:
     with patch("plain_rss.gui.views.settings.settings_dialog.app_version", return_value="1.0.0") as version:
         dialog = SettingsDialog(ReaderSettings(), None)  # type: ignore[arg-type]
     version.assert_called_once_with("plain-rss")
-    assert dialog.version.text() == "1.0.0"
+    assert dialog.version.text() == "PlainRSS 1.0.0"
     dialog.close()
     app.processEvents()
     assert replace(ReaderSettings(), retention=50).retention == 50

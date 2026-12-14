@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from plain_rss.config.settings import DateDisplayFormat
+from plain_rss.config.settings import DateFormat
 from plain_rss.domains.feeds.rss import FeedEntry
 from plain_rss.gui.views.root_window.dates import (
     format_published,
@@ -15,35 +15,35 @@ from plain_rss.gui.views.root_window.window import RootWindow
 
 
 @pytest.mark.parametrize(
-    ("published", "date_display_format", "expected"),
+    ("published", "date_format", "expected"),
     [
         (
             "2026-07-15T14:23:00+00:00",
-            "month_day_12_hour",
+            DateFormat("month", "12"),
             "Jul 15, 2026 2:23 PM",
         ),
         (
             "2026-07-15T14:23:00+00:00",
-            "month_day_24_hour",
+            DateFormat("month", "24"),
             "Jul 15, 2026 14:23",
         ),
         (
             "2026-07-15T14:23:00+00:00",
-            "day_month_24_hour",
+            DateFormat("day", "24"),
             "15 Jul 2026 14:23",
         ),
-        ("2026-07-15T14:23:00+00:00", "iso_24_hour", "2026-07-15 14:23"),
-        ("2026-07-15", "month_day_12_hour", "Jul 15, 2026"),
-        (None, "month_day_12_hour", "Unknown date"),
+        ("2026-07-15T14:23:00+00:00", DateFormat("year", "24"), "2026-07-15 14:23"),
+        ("2026-07-15", DateFormat("month", "12"), "Jul 15, 2026"),
+        (None, DateFormat("month", "12"), "Unknown date"),
     ],
 )
 def test_format_published(
     published: str | None,
-    date_display_format: DateDisplayFormat,
+    date_format: DateFormat,
     expected: str,
 ) -> None:
     """ISO values render consistently in every supported display format."""
-    assert format_published(published, date_display_format) == expected
+    assert format_published(published, date_format) == expected
 
 
 def test_publication_sort_key_orders_known_timestamps() -> None:

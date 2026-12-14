@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QMessageBox
 
+from plain_rss.gui.about import show_about_dialog
 from plain_rss.gui.feedback import add_feedback_action
+from plain_rss.gui.shortcuts import show_shortcuts_dialog
 
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow, QMenu
@@ -23,6 +24,18 @@ def _action(
     return action
 
 
+# Space between a command and its shortcut. The Windows 11 style leaves none
+# when that command is the menu's widest, so "Keyboard Shortcuts" ran into
+# "Ctrl+/".
+SHORTCUT_GAP = 28
+
+
+def leave_room_for_keys(menu: QMenu) -> None:
+    """Widen ``menu`` so its widest command keeps a gap before its key."""
+    if any(not action.shortcut().isEmpty() for action in menu.actions()):
+        menu.setMinimumWidth(menu.sizeHint().width() + SHORTCUT_GAP)
+
+
 class ReaderMenus:
     """Expose menu commands for binding to the open reader window."""
 
@@ -35,7 +48,10 @@ class ReaderMenus:
         self.export_json = _action(file, "Export JSON...")
         file.addSeparator()
         self.settings = _action(file, "Settings...")
-        _action(file, "Quit", key.Quit).triggered.connect(window.close)
+        # Qt's standard Quit key has no key on Windows (it showed "Exit").
+        quit_action = _action(file, "Quit")
+        quit_action.setShortcut(QKeySequence("Ctrl+Q"))
+        quit_action.triggered.connect(window.close)
 
         feeds = window.menuBar().addMenu("&Feeds")
         self.add = _action(feeds, "Add feed", key.New)
@@ -59,12 +75,14 @@ class ReaderMenus:
         self.search = _action(articles, "Search articles", key.Find)
 
         help_menu = window.menuBar().addMenu("&Help")
+        shortcuts = _action(help_menu, "Keyboard Shortcuts")
+        shortcuts.setShortcut(QKeySequence("Ctrl+/"))
+        shortcuts.triggered.connect(lambda: show_shortcuts_dialog(window))
+        help_menu.addSeparator()
         add_feedback_action(help_menu, window, "PlainRSS", "plain-rss")
-        self.privacy = _action(help_menu, "Privacy")
+        self.privacy = _action(help_menu, "Privacy Policy")
         _action(help_menu, "About PlainRSS").triggered.connect(
-            lambda: QMessageBox.about(
-                window,
-                "About PlainRSS",
-                "PlainRSS\nA desktop RSS and Atom reader.",
-            )
+            lambda: show_about_dialog(window, "PlainRSS", "plain-rss")
         )
+        for menu in (file, feeds, folders, articles, help_menu):
+            leave_room_for_keys(menu)

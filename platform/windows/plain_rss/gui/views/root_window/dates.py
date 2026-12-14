@@ -6,52 +6,65 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from plain_rss.config.settings import DateDisplayFormat
+    from plain_rss.config.settings import DateFormat
 
 UNKNOWN_PUBLICATION = "Unknown date"
 ISO_DATE_LENGTH = 10
 WEEK_SECONDS = 7 * 86400
+_HOURS_PER_HALF_DAY = 12
 
 
-def format_published(
-    published: str | None,
-    date_display_format: DateDisplayFormat,
-) -> str:
-    """Format an ISO publication value for a user-facing pane."""
+def format_published(published: str | None, date_format: DateFormat) -> str:
+    """Format an ISO publication value for a user-facing pane.
+
+    - With ``relative_recent``, a date in the past week reads "3 hours ago".
+    - Otherwise the date is written in the chosen order, with the time in
+      the chosen clock when the value has one.
+    """
     if published is None:
         return UNKNOWN_PUBLICATION
-    if date_display_format in {
-        "relative_then_date",
-        "relative",
-        "date",
-        "date_time",
-    }:
-        return _reader_date(published, date_display_format)
-    if len(published) == ISO_DATE_LENGTH:
-        return _format_date_only(published, date_display_format)
-
     try:
-        timestamp = datetime.fromisoformat(published)
+        stamp = datetime.fromisoformat(published)
     except ValueError:
         return UNKNOWN_PUBLICATION
-    return _format_timestamp(timestamp, date_display_format)
+    if date_format.relative_recent:
+        recent = _relative(stamp)
+        if recent is not None:
+            return recent
+    day = _date_text(stamp, date_format.order)
+    if len(published) == ISO_DATE_LENGTH:
+        return day
+    return f"{day} {_time_text(stamp, date_format.clock)}"
 
 
-def _reader_date(published: str, display: DateDisplayFormat) -> str:
-    """Format device-local publication dates or their distance from today."""
-    stamp = datetime.fromisoformat(published).astimezone()
-    seconds = (datetime.now().astimezone() - stamp).total_seconds()
-    if display == "relative" or (
-        display == "relative_then_date" and 0 <= seconds < WEEK_SECONDS
-    ):
-        age = abs(seconds)
-        for unit, span in (("day", 86400), ("hour", 3600), ("minute", 60)):
-            if age >= span:
-                count = int(age // span)
-                phrase = f"{count} {unit}{'s' if count != 1 else ''}"
-                return f"{phrase} ago" if seconds >= 0 else f"in {phrase}"
-        return "Just now"
-    return stamp.strftime("%x %X" if display == "date_time" else "%x")
+def _relative(stamp: datetime) -> str | None:
+    """Return "3 hours ago" for a time in the past week, else None."""
+    seconds = (datetime.now().astimezone() - stamp.astimezone()).total_seconds()
+    if not 0 <= seconds < WEEK_SECONDS:
+        return None
+    for unit, span in (("day", 86400), ("hour", 3600), ("minute", 60)):
+        if seconds >= span:
+            count = int(seconds // span)
+            return f"{count} {unit}{'s' if count != 1 else ''} ago"
+    return "Just now"
+
+
+def _date_text(stamp: datetime, order: str) -> str:
+    """Write the date month first, day first, or year first."""
+    if order == "year":
+        return f"{stamp:%Y-%m-%d}"
+    if order == "day":
+        return f"{stamp.day} {stamp:%b} {stamp:%Y}"
+    return f"{stamp:%b} {stamp.day}, {stamp:%Y}"
+
+
+def _time_text(stamp: datetime, clock: str) -> str:
+    """Write the time on a 24-hour or 12-hour clock."""
+    if clock == "24":
+        return f"{stamp:%H:%M}"
+    hour = stamp.hour % _HOURS_PER_HALF_DAY or _HOURS_PER_HALF_DAY
+    period = "AM" if stamp.hour < _HOURS_PER_HALF_DAY else "PM"
+    return f"{hour}:{stamp:%M} {period}"
 
 
 def publication_sort_key(published: str | None) -> tuple[int, str]:
@@ -59,42 +72,3 @@ def publication_sort_key(published: str | None) -> tuple[int, str]:
     if published is None:
         return (0, "")
     return (1, published)
-
-
-def _format_date_only(
-    published: str,
-    date_display_format: DateDisplayFormat,
-) -> str:
-    """Format an ISO date that does not include a time."""
-    if date_display_format == "iso_24_hour":
-        return published
-
-    timestamp = datetime.fromisoformat(published)
-    if date_display_format == "day_month_24_hour":
-        return f"{timestamp.day} {timestamp:%b} {timestamp:%Y}"
-    return f"{timestamp:%b} {timestamp.day}, {timestamp:%Y}"
-
-
-def _format_timestamp(
-    timestamp: datetime,
-    date_display_format: DateDisplayFormat,
-) -> str:
-    """Format an ISO timestamp using a supported display preference."""
-    if date_display_format == "month_day_24_hour":
-        return (
-            f"{timestamp:%b} {timestamp.day}, {timestamp:%Y} {timestamp:%H:%M}"
-        )
-    if date_display_format == "day_month_24_hour":
-        return (
-            f"{timestamp.day} {timestamp:%b} {timestamp:%Y} {timestamp:%H:%M}"
-        )
-    if date_display_format == "iso_24_hour":
-        return f"{timestamp:%Y-%m-%d %H:%M}"
-
-    hours_per_half_day = 12
-    hour = timestamp.hour % hours_per_half_day or hours_per_half_day
-    period = "AM" if timestamp.hour < hours_per_half_day else "PM"
-    return (
-        f"{timestamp:%b} {timestamp.day}, {timestamp:%Y} "
-        f"{hour}:{timestamp:%M} {period}"
-    )
